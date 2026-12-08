@@ -1,0 +1,59 @@
+# lst-kit self-rating
+
+Date of the first pass: 2026-12-08. Scores are 1–10. The before column was written from the tree at `bcd9bf9` before any of the fixes below. The after column is filled only after those fixes and a fresh test run.
+
+| # | Area | Before | After | Biggest gap (before) |
+| --- | --- | --- | --- | --- |
+| 1 | Any model, including local | 4 | — | A live local server never completed a turn. No streaming, no retry. |
+| 2 | Token cutting | 5 | — | Default cheap route is the same model, and the cache breakpoint never fires on the real short prompt. |
+| 3 | Agent-to-agent control | 7 | — | Caps and the yes-gate are proven only with scripted replies. Send, buy, and publish stay no-ops after yes. |
+| 4 | Game-dev usefulness | 6 | — | Skills are real notes. Nothing scaffolds a Rojo project without a model. |
+| 5 | First-run experience | 3 | — | There is no `lst-kit init`. A down server prints `could not reach` and no next step. |
+| 6 | Code quality | 7 | — | The terminal tool runs `shell=True`. |
+| 7 | Tests and proof | 4 | — | 30 tests pass, almost all mocks. One local HTTP test. No streaming or failure path. |
+
+Areas 5, 1, and 7 are the three lowest. Areas 2, 3, 4, and 6 were left alone on purpose.
+
+## Before
+
+### 1. Any model, including local — 4
+
+OpenAI-compatible `POST /chat/completions` is the Ollama, LM Studio, llama.cpp, vLLM, OpenRouter, Groq, and xAI path. A unit test hits a local HTTP server and checks the bearer header and `cached_tokens`. Timeouts exist (120s HTTP, 20s shell). HTTP errors become `HarnessError` with the status and a short body.
+
+There is no streaming. A failed request is not retried. Tool use is a text protocol (`TOOL` / `ARGS` / `FINAL`), which local models can type, and native `tool_calls` are not sent or read. Ollama was not installed in the environment that built v0.1, so `llama3.2` never answered.
+
+### 2. Token cutting — 5
+
+`examples/fixtures/rojo-build.log` measures **9,604 characters to 1,286** (saved 8,318). At 4 characters per token that is about **2,079 tokens** not sent. The kept text still has the nil-index error and `build failed`. Repeated lines collapse. Long transcripts drop the middle and leave an extractive note. Both are unit-tested.
+
+Anthropic gets `cache_control` only when the system text is at least 4,000 characters. The real system prompt is shorter, so the breakpoint is not attached. OpenAI and Gemini only record `cached_tokens` if the response already has them. The checked-in config sets the cheap model to the same `llama3.2`, so an "easy" task does not move to a smaller model unless the user edits the file.
+
+### 3. Agent-to-agent control — 7
+
+The orchestrator delivers two peer messages on a step and escalates the third. A second failure on the same step id stops the run. A different step id has its own counters. Tests cover that, plus the example script under `--mock`. The gate blocks `send`, `buy`, `delete`, `publish`, `rm`, `git push`, `npm publish`, and `rojo upload` unless the human types `yes`. A test deletes one file after yes, and a test shows `rm` does not run without yes. Send after yes returns "not sent".
+
+No test uses two live models. Send, buy, and publish never perform the external action.
+
+### 4. Game-dev usefulness — 6
+
+The six `SKILL.md` files are not placeholders. Rojo 7 has a real `default.project.json` and the `.server.luau` / `init.luau` rules. Lune uses `process.exec` and `fs.writeFile`. Selene is `std = "roblox"`. VFX gives emitter numbers and `Emit(12)`. Models give triangle budgets and collision choices. Shaders say Roblox does not compile a fragment shader, then show a short non-Roblox tint.
+
+The harness does not create a project from a skill. The body stays out of the prompt until `load_skill`.
+
+### 5. First-run experience — 3
+
+The README quickstart is `pip install -e .`, `lst-kit skills`, and `lst-kit run --mock`. That mock path is short. There is no `lst-kit init`. `lst-kit check` lists providers and whether a key is set. If Ollama is down, the user sees `could not reach http://127.0.0.1:11434/v1: ...` and is not told the next command.
+
+### 6. Code quality — 7
+
+Python, standard library only, no framework. Providers share one `complete()` protocol. Modules are small. The approval list and the compression passes are straight functions.
+
+The terminal tool uses `shell=True`. That is the sharp edge.
+
+### 7. Tests and proof — 4
+
+`python -m unittest discover -s tests -v` reported **30 tests, OK**, in about 0.6s on 2026-12-08. Compression uses the fixture file. The orchestrator, router, skills, and approval gate use `MockProvider` or temp files. Anthropic and Gemini tests build payloads and parse sample JSON. They do not call those APIs. The only network is `127.0.0.1` in the OpenAI adapter test.
+
+## After
+
+Not scored yet.

@@ -1,6 +1,7 @@
 """Command line. `lst-kit run`, `skills`, and `check`."""
 
 import argparse
+import json
 import os
 import sys
 from pathlib import Path
@@ -8,6 +9,7 @@ from pathlib import Path
 from lst_kit.agent import Worker
 from lst_kit.approval import ApprovalGate
 from lst_kit.config import INIT_TOML, build_provider, load_config
+from lst_kit.meter import Meter, load_prices, meter_from_events
 from lst_kit.provider import MockProvider, probe_base
 from lst_kit.skills import load_skills
 from lst_kit.types import HarnessError
@@ -36,6 +38,10 @@ def main(argv: list[str] | None = None) -> int:
     check = sub.add_parser("check", help="show providers and whether keys are set")
     check.add_argument("--config")
 
+    usage = sub.add_parser("usage", help="print metered spend from the usage log")
+    usage.add_argument("--path", default=".lst-kit/usage.jsonl")
+    usage.add_argument("--prices")
+
     args = parser.parse_args(argv)
     try:
         if args.cmd == "init":
@@ -44,6 +50,8 @@ def main(argv: list[str] | None = None) -> int:
             return _run(args)
         if args.cmd == "skills":
             return _skills(args)
+        if args.cmd == "usage":
+            return _usage(args)
         return _check(args)
     except HarnessError as exc:
         print(f"error: {exc}")
@@ -85,16 +93,20 @@ def _run(args) -> int:
     config = _maybe_config(args.config)
     usage = UsageLog(workspace / ".lst-kit" / "usage.jsonl")
     skills = load_skills(_search_paths(config))
+    prices = load_prices()
+    meter = Meter(prices)
+    budget_usd = None if config is None else config.budget_usd
     if args.mock:
         provider = MockProvider(["FINAL\nmock ok"])
         model = "mock"
         cheap_provider = None
         cheap_model = None
         max_steps = 4
-        budget = 6000
+        context_budget = 6000
     else:
         if config is None:
             config = load_config(None)
+            budget_usd = config.budget_usd
         provider = build_provider(config.providers[config.provider], timeout=config.timeout)
         model = config.model
         cheap_provider = None
@@ -103,7 +115,8 @@ def _run(args) -> int:
             cheap_provider = build_provider(config.providers[config.cheap_provider], timeout=config.timeout)
             cheap_model = config.cheap_model
         max_steps = config.max_steps
-        budget = config.context_budget
+        context_budget = config.context_budget
+        budget_usd = config.budget_usd
     worker = Worker(
         name="main",
         provider=provider,
@@ -115,9 +128,12 @@ def _run(args) -> int:
         cheap_provider=cheap_provider,
         cheap_model=cheap_model,
         max_steps=max_steps,
-        context_budget=budget,
+        context_budget=context_budget,
         stream=not args.mock,
         on_delta=None if args.mock else _delta,
+        meter=meter,
+        budget_usd=budget_usd,
+        job=usage.run_id,
     )
     result = worker.run(args.task)
     if not result.ok and result.kind == "error":
@@ -126,6 +142,17 @@ def _run(args) -> int:
         print(result.text)
     print(usage.render())
     return 0 if result.ok else 1
+
+
+def _usage(args) -> int:
+    path = Path(args.path)
+    if not path.is_file():
+        print("no usage")
+        return 0
+    events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    prices = load_prices(Path(args.prices) if args.prices else None)
+    print(meter_from_events(events, prices).render())
+    return 0
 
 
 def _skills(args) -> int:

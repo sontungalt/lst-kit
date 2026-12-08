@@ -23,4 +23,4 @@ lst-kit = "lst_kit.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-lst_kit = ["pack/*/*.md"]
+lst_kit = ["pack/*/*.md", "prices.toml"]

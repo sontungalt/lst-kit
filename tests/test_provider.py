@@ -302,7 +302,9 @@ class LiveHttpTests(unittest.TestCase):
         self.assertFalse(result.usage.estimated)
 
     def test_down_ollama_says_what_to_run(self):
-        provider = OpenAICompatProvider("ollama", "http://127.0.0.1:1/v1", timeout=1)
+        provider = OpenAICompatProvider(
+            "ollama", "http://127.0.0.1:1/v1", timeout=1, max_retries=0, sleep=lambda _seconds: None
+        )
         with self.assertRaises(HarnessError) as caught:
             provider.complete([Message("user", "hi")], model="llama3.2")
         text = str(caught.exception)

@@ -99,7 +99,15 @@ A long transcript replaces the middle turns with one line each. That note is cut
 
 Anthropic gets a cache breakpoint when the system prompt is long enough for their API (about 4,000 characters). Shorter prompts are sent plain, because a breakpoint on a short prefix is rejected. OpenAI-compatible servers and Gemini cache on their side. `cached_tokens` is stored when the response includes it.
 
-Every run appends `.lst-kit/usage.jsonl` and prints a total. The mock estimates tokens as characters/4. Live providers store the API's numbers.
+Every run appends `.lst-kit/usage.jsonl` and prints a total. `lst-kit usage` prices that log from `prices.toml` (USD per million tokens: input, output, cache write, cache read). Local models are 0. The mock estimates tokens as characters/4. Live providers store the API's numbers.
+
+`budget_usd` in `[run]` is a soft cap. When the estimate reaches it, the agent is told once to ask before more work. The run is not stopped.
+
+Live providers are sent real tool definitions. A local model that rejects them, or answers in the `TOOL` / `FINAL` text, still works. The terminal tool runs an argument list, not a shell. `rm`, `git push`, `npm publish`, and `rojo upload` still wait for `yes`.
+
+A `[quiet]` reply from the orchestrator posts nothing. Results and failures wake it; progress notes wait for that wake, and notes a few seconds apart share one.
+
+The cost split, stable prompt prefix, soft budget, single retry policy, tool-error boundary, and NOW/NEXT attention follow ideas from [design-agent](https://github.com/langchain-ai/design-agent) (Apache-2.0). The code here is not copied from that project.
 
 ## Tests
 

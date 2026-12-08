@@ -1,0 +1,27 @@
+# USD per 1,000,000 tokens. Edit this file. Local models stay at 0.
+# Estimates, checked 2026-12-08. Not a bill.
+# The four-way split follows langchain-ai/design-agent (Apache-2.0).
+
+[models.llama3.2]
+input = 0
+output = 0
+cache_write = 0
+cache_read = 0
+
+[models."gpt-4o-mini"]
+input = 0.15
+output = 0.60
+cache_write = 0.15
+cache_read = 0.075
+
+[models."claude-sonnet-4-5"]
+input = 3
+output = 15
+cache_write = 3.75
+cache_read = 0.30
+
+[models."gemini-2.0-flash"]
+input = 0.10
+output = 0.40
+cache_write = 0.10
+cache_read = 0.025

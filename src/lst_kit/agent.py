@@ -2,18 +2,25 @@
 
 import json
 import re
+import shlex
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
 from lst_kit.approval import ApprovalGate
+from lst_kit.cache import PrefixWatch, with_date
 from lst_kit.compress import Compressed, compress_tool_output, trim_messages
+from lst_kit.meter import Meter
 from lst_kit.provider import Provider
 from lst_kit.route import route_task
 from lst_kit.skills import SkillIndex
 from lst_kit.types import HarnessError, Message
 from lst_kit.usage import UsageLog
+
+# Output from one terminal call stops here. The compressor still runs on what remains.
+_TERMINAL_CAP = 32_000
 
 _FENCE = re.compile(r"```[A-Za-z0-9_+-]*")
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_-]+")
@@ -40,6 +47,22 @@ class WorkerResult:
     ok: bool
     text: str
     kind: str
+    tool_failures: int = 0
+
+
+def tool_schemas() -> list[dict]:
+    string = {"type": "string"}
+    return [
+        {"name": "list_dir", "description": "List one workspace directory.", "parameters": {"type": "object", "properties": {"path": string}, "required": ["path"]}},
+        {"name": "read_file", "description": "Read one workspace file.", "parameters": {"type": "object", "properties": {"path": string}, "required": ["path"]}},
+        {"name": "write_file", "description": "Write one workspace file.", "parameters": {"type": "object", "properties": {"path": string, "content": string}, "required": ["path", "content"]}},
+        {"name": "run_terminal", "description": "Run a program from an argument list. There is no shell.", "parameters": {"type": "object", "properties": {"argv": {"type": "array", "items": string}}, "required": ["argv"]}},
+        {"name": "load_skill", "description": "Load one skill by name.", "parameters": {"type": "object", "properties": {"name": string}, "required": ["name"]}},
+        {"name": "send", "description": "Send a message. A human must type yes.", "parameters": {"type": "object", "properties": {"to": string, "body": string}, "required": ["to", "body"]}},
+        {"name": "buy", "description": "Buy something. A human must type yes.", "parameters": {"type": "object", "properties": {"item": string, "amount": string}, "required": ["item"]}},
+        {"name": "delete", "description": "Delete one file. A human must type yes.", "parameters": {"type": "object", "properties": {"path": string}, "required": ["path"]}},
+        {"name": "publish", "description": "Publish. A human must type yes.", "parameters": {"type": "object", "properties": {"target": string}, "required": ["target"]}},
+    ]
 
 
 def parse_action(text: str) -> Final | ToolCall | ParseProblem:
@@ -130,42 +153,112 @@ class Worker:
     context_budget: int = 6000
     stream: bool = False
     on_delta: Callable[[str], None] | None = None
+    native_tools: bool = True
+    budget_usd: float | None = None
+    meter: Meter | None = None
+    job: str = ""
 
-    def run(self, task: str) -> WorkerResult:
+    def run(self, task: str, *, today: str | None = None) -> WorkerResult:
         provider, model, route = self._pick(task)
+        system = system_prompt(self.skills, list(self.peers))
         messages = [
-            Message("system", system_prompt(self.skills, list(self.peers))),
-            Message("user", task),
+            Message("system", system),
+            Message("user", with_date(task, today or date.today().isoformat())),
         ]
         tools = Toolbox(Path(self.workspace), self.skills, self.gate, self.usage, self.name)
+        watch = PrefixWatch()
+        budget_noted = False
+        tool_failures = 0
+        native = self.native_tools
         for _ in range(self.max_steps):
             messages = trim_messages(messages, self.context_budget)
+            if self._budget_note(budget_noted, messages):
+                budget_noted = True
+            schemas = tool_schemas() if native else None
+            changed = watch.observe(self.name, messages[0].content if messages else "", schemas)
+            if changed:
+                self.usage.record_noop(self.name, "prefix-changed")
             try:
-                completion = provider.complete(
-                    messages,
-                    model=model,
-                    temperature=self.temperature,
-                    max_tokens=self.max_tokens,
-                    cache_prefix=True,
-                    stream=self.stream,
-                    on_delta=self.on_delta,
-                )
+                completion = self._complete(provider, messages, model, schemas)
             except HarnessError as exc:
-                return WorkerResult(False, str(exc), "error")
-            self.usage.record_completion(self.name, completion, route)
+                if native and "returned 400" in str(exc):
+                    native = False
+                    try:
+                        completion = self._complete(provider, messages, model, None)
+                    except HarnessError as again:
+                        return WorkerResult(False, str(again), "error", tool_failures)
+                else:
+                    return WorkerResult(False, str(exc), "error", tool_failures)
+            self._bill(completion, route, model)
+            if completion.tool_calls:
+                messages.append(Message("assistant", completion.text, tool_calls=completion.tool_calls))
+                for call_id, name, args in completion.tool_calls:
+                    raw, raised = tools.execute(name, args if isinstance(args, dict) else {})
+                    if raised:
+                        tool_failures += 1
+                    shown = _present(name, raw)
+                    if shown.before_chars != shown.after_chars:
+                        self.usage.record_compression(self.name, shown)
+                    messages.append(Message("tool", shown.text, name=name, tool_call_id=call_id))
+                    if tool_failures >= 2:
+                        return WorkerResult(False, shown.text, "failure", tool_failures)
+                continue
             action = parse_action(completion.text)
             messages.append(Message("assistant", completion.text))
             if isinstance(action, Final):
-                return WorkerResult(True, action.text, "final")
+                return WorkerResult(True, action.text, "final", tool_failures)
             if isinstance(action, ParseProblem):
                 messages.append(Message("user", action.text))
                 continue
-            raw = tools.execute(action.name, action.args)
+            raw, raised = tools.execute(action.name, action.args)
+            if raised:
+                tool_failures += 1
             shown = _present(action.name, raw)
             if shown.before_chars != shown.after_chars:
                 self.usage.record_compression(self.name, shown)
             messages.append(Message("tool", shown.text, name=action.name))
-        return WorkerResult(False, "stopped: max steps without FINAL", "max_steps")
+            if tool_failures >= 2:
+                return WorkerResult(False, shown.text, "failure", tool_failures)
+        return WorkerResult(False, "stopped: max steps without FINAL", "max_steps", tool_failures)
+
+    def _complete(self, provider, messages, model, schemas):
+        return provider.complete(
+            messages,
+            model=model,
+            temperature=self.temperature,
+            max_tokens=self.max_tokens,
+            cache_prefix=True,
+            stream=self.stream,
+            on_delta=self.on_delta,
+            tools=schemas,
+        )
+
+    def _bill(self, completion, route: str, model: str) -> None:
+        self.usage.record_completion(self.name, completion, route)
+        if self.meter is not None:
+            self.meter.add(
+                job=self.job or self.usage.run_id,
+                agent=self.name,
+                role=route,
+                model=model,
+                usage=completion.usage,
+            )
+
+    def _budget_note(self, already: bool, messages: list[Message]) -> bool:
+        if already or self.meter is None or self.budget_usd is None:
+            return already
+        spent = self.meter.spent(self.job or self.usage.run_id)
+        if spent < self.budget_usd:
+            return False
+        messages.append(
+            Message(
+                "user",
+                f"[Budget] This job's model spend is about ${spent:.2f}, past its "
+                f"${self.budget_usd:.2f} budget. Before starting more work, tell the person "
+                "what is done and what is left, and ask whether to continue.",
+            )
+        )
+        return True
 
     def _pick(self, task: str):
         if (
@@ -199,9 +292,10 @@ class Toolbox:
         self.usage = usage
         self.agent = agent
 
-    def execute(self, name: str, args: dict) -> str:
+    def execute(self, name: str, args: dict) -> tuple[str, bool]:
+        """Return (text, raised). A raise goes back to the model. It does not kill the run."""
         if not self.gate.allow(name, args):
-            return f"BLOCKED: {name} needs an explicit human yes."
+            return f"BLOCKED: {name} needs an explicit human yes.", False
         handler = {
             "list_dir": self._list_dir,
             "read_file": self._read_file,
@@ -214,13 +308,11 @@ class Toolbox:
             "publish": self._publish,
         }.get(name)
         if handler is None:
-            return f"ERROR: unknown tool {name}"
+            return f"ERROR: unknown tool {name}", False
         try:
-            return handler(args)
-        except HarnessError as exc:
-            return f"ERROR: {exc}"
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            return f"ERROR: {exc}"
+            return handler(args), False
+        except Exception as exc:
+            return f"TOOL ERROR: {type(exc).__name__}: {exc}", True
 
     def _list_dir(self, args: dict) -> str:
         path = _safe_path(self.workspace, str(args.get("path") or "."))
@@ -247,12 +339,10 @@ class Toolbox:
         return f"wrote {path.relative_to(self.workspace)} ({len(content)} chars)"
 
     def _run_terminal(self, args: dict) -> str:
-        command = str(args.get("command") or "")
-        if not command.strip():
-            raise HarnessError("command is empty")
+        argv = _argv(args)
         proc = subprocess.run(
-            command,
-            shell=True,
+            argv,
+            shell=False,
             cwd=self.workspace,
             timeout=20,
             capture_output=True,
@@ -262,7 +352,10 @@ class Toolbox:
         text = "\n".join(chunks)
         if proc.returncode != 0:
             text = f"{text}\nexit code {proc.returncode}".strip()
-        return text or f"exit code {proc.returncode}"
+        text = text or f"exit code {proc.returncode}"
+        if len(text) > _TERMINAL_CAP:
+            text = text[:_TERMINAL_CAP] + "\n[output capped]"
+        return text
 
     def _load_skill(self, args: dict) -> str:
         name = str(args.get("name") or "")
@@ -294,6 +387,18 @@ class Toolbox:
             raise HarnessError("file does not exist")
         path.unlink()
         return f"deleted {path.relative_to(self.workspace)}"
+
+
+def _argv(args: dict) -> list[str]:
+    argv = args.get("argv")
+    if isinstance(argv, list) and argv:
+        return [str(part) for part in argv]
+    command = args.get("command", args.get("cmd", ""))
+    if isinstance(command, list) and command:
+        return [str(part) for part in command]
+    if isinstance(command, str) and command.strip():
+        return shlex.split(command)
+    raise HarnessError("argv is required")
 
 
 def _safe_path(root: Path, raw: str) -> Path:

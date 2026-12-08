@@ -48,6 +48,7 @@ class Config:
     context_budget: int = 6000
     max_steps: int = 8
     timeout: float = 120
+    budget_usd: float | None = None
     path: Path | None = None
 
 
@@ -113,6 +114,7 @@ def load_config(path: Path | None = None) -> Config:
         context_budget=int(run.get("context_token_budget") or 6000),
         max_steps=int(run.get("max_steps") or 8),
         timeout=float(run.get("request_timeout") or 120),
+        budget_usd=None if run.get("budget_usd") is None else float(run.get("budget_usd")),
         path=file,
     )
 

@@ -28,6 +28,16 @@ _SHELL_RISKS: tuple[tuple[re.Pattern[str], str], ...] = (
 _RISKY_TOOLS = {"send", "buy", "delete", "publish"}
 
 
+def _command_line(args: dict) -> str:
+    argv = args.get("argv")
+    if isinstance(argv, list):
+        return " ".join(str(part) for part in argv)
+    command = args.get("command", args.get("cmd", ""))
+    if isinstance(command, list):
+        return " ".join(str(part) for part in command)
+    return str(command)
+
+
 def explicit_yes(answer: str) -> bool:
     """True only for the word yes. 'y' and 'ok' are not approval."""
     return answer.strip().lower() == "yes"
@@ -50,7 +60,7 @@ def classify_risk(tool: str, args: dict) -> str | None:
         return name
     if name != "run_terminal":
         return None
-    command = str(args.get("command") or args.get("cmd") or "")
+    command = _command_line(args)
     for pattern, risk in _SHELL_RISKS:
         if pattern.search(command):
             return risk

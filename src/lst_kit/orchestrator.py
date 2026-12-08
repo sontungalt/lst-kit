@@ -4,7 +4,9 @@ import re
 from dataclasses import dataclass
 
 from lst_kit.agent import Worker, WorkerResult
+from lst_kit.attention import Attention, is_quiet, render_wake
 from lst_kit.compress import trim_messages
+from lst_kit.meter import Meter
 from lst_kit.types import HarnessError, Message
 from lst_kit.usage import UsageLog
 
@@ -72,6 +74,10 @@ class Result:
 @dataclass
 class Stop:
     reason: str
+
+
+class Quiet:
+    """A `[quiet]` reply. Nothing is posted."""
 
 
 class Policy:
@@ -144,7 +150,9 @@ class Orchestrator:
         max_rounds: int = 8,
         context_budget: int = 6000,
         temperature: float = 0,
+        meter: Meter | None = None,
     ):
+        self.meter = meter
         self.planner = planner
         self.workers = workers
         self.planner_model = planner_model
@@ -174,6 +182,14 @@ class Orchestrator:
             except HarnessError as exc:
                 return self._finish(False, str(exc), "error")
             self.usage.record_completion("orchestrator", completion, "primary")
+            if self.meter is not None:
+                self.meter.add(
+                    job=self.usage.run_id,
+                    agent="orchestrator",
+                    role="primary",
+                    model=completion.model,
+                    usage=completion.usage,
+                )
             messages.append(Message("assistant", completion.text))
             try:
                 action = parse_planner(completion.text)
@@ -184,11 +200,15 @@ class Orchestrator:
                 messages.append(Message("user", note))
                 continue
             if isinstance(action, Done):
+                if is_quiet(action.text):
+                    return self._finish(True, "", "done")
                 self._log("orchestrator", "human", "done", "done", action.text)
                 return self._finish(True, action.text, "done")
             note = self._converse(self._step(action.step_id), action)
             if isinstance(note, Stop):
                 return self._finish(False, note.reason, "two_failures")
+            if isinstance(note, Quiet):
+                continue
             messages.append(Message("user", note))
         return self._finish(False, "stopped: max rounds", "max_rounds")
 
@@ -212,6 +232,21 @@ class Orchestrator:
             else:
                 self._log(sender, recipient, step.step_id, "message", body)
             outcome = self.workers[recipient].run(_worker_task(purpose, sender, body))
+            if outcome.tool_failures:
+                verdict = "retry"
+                for _ignored in range(outcome.tool_failures):
+                    verdict = self.policy.note_failure(step)
+                if verdict == "stop":
+                    self._log(recipient, "orchestrator", step.step_id, "failure", outcome.text)
+                    return Stop(f"stopped after 2 failures on step {step.step_id}: {outcome.text}")
+                if outcome.kind == "failure":
+                    return (
+                        f"FAILURE step {step.step_id} attempt {step.failures} "
+                        f"of {self.policy.max_failures}: {outcome.text}\n"
+                        "You may retry this same step id once."
+                    )
+            if is_quiet(outcome.text):
+                return Quiet()
             failed = _as_failure(outcome)
             if failed is not None:
                 return self._fail(step, failed, recipient)
@@ -221,7 +256,10 @@ class Orchestrator:
             if isinstance(message, Result):
                 if purpose in {"task", "finish"}:
                     self._log(recipient, "orchestrator", step.step_id, "result", message.text)
-                    return f"RESULT {recipient} step {step.step_id}:\n{message.text}"
+                    box = Attention()
+                    box.add("progress", f"progress {recipient} on {step.step_id}", at=0)
+                    box.add("result", f"RESULT {recipient} step {step.step_id}:\n{message.text}", at=1)
+                    return render_wake(box.due(10) or [])
                 body = (
                     f"Reply from {recipient}. Answer the orchestrator now. "
                     f"Do not ask another worker unless you are blocked.\n{message.text}"

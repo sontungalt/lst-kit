@@ -26,6 +26,7 @@ class UsageLog:
                 "input_tokens": completion.usage.input_tokens,
                 "output_tokens": completion.usage.output_tokens,
                 "cached_tokens": completion.usage.cached_tokens,
+                "cache_write_tokens": completion.usage.cache_write_tokens,
                 "estimated": completion.usage.estimated,
             }
         )

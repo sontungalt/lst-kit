@@ -16,6 +16,8 @@ class Message:
     role: str
     content: str
     name: str = ""
+    tool_call_id: str = ""
+    tool_calls: tuple = ()
 
 
 @dataclass
@@ -23,6 +25,7 @@ class Usage:
     input_tokens: int = 0
     output_tokens: int = 0
     cached_tokens: int = 0
+    cache_write_tokens: int = 0
     estimated: bool = False
 
 
@@ -32,3 +35,4 @@ class Completion:
     usage: Usage
     model: str
     provider: str
+    tool_calls: tuple = ()

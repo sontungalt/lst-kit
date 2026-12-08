@@ -2,17 +2,17 @@
 
 Date of the first pass: 2026-12-08. Scores are 1–10. The before column was written from the tree at `bcd9bf9` before any of the fixes below. The after column is filled only after those fixes and a fresh test run.
 
-| # | Area | Before | After | Biggest gap (before) |
+| # | Area | Before | After | Biggest gap now |
 | --- | --- | --- | --- | --- |
-| 1 | Any model, including local | 4 | — | A live local server never completed a turn. No streaming, no retry. |
-| 2 | Token cutting | 5 | — | Default cheap route is the same model, and the cache breakpoint never fires on the real short prompt. |
-| 3 | Agent-to-agent control | 7 | — | Caps and the yes-gate are proven only with scripted replies. Send, buy, and publish stay no-ops after yes. |
-| 4 | Game-dev usefulness | 6 | — | Skills are real notes. Nothing scaffolds a Rojo project without a model. |
-| 5 | First-run experience | 3 | — | There is no `lst-kit init`. A down server prints `could not reach` and no next step. |
-| 6 | Code quality | 7 | — | The terminal tool runs `shell=True`. |
-| 7 | Tests and proof | 4 | — | 30 tests pass, almost all mocks. One local HTTP test. No streaming or failure path. |
+| 1 | Any model, including local | 4 | 6 | Native tool calls are still not sent. Ollama itself was not executed. |
+| 2 | Token cutting | 5 | 5 | Unchanged. The cheap route is still the same model by default. |
+| 3 | Agent-to-agent control | 7 | 7 | Unchanged. Still proven with scripted replies. |
+| 4 | Game-dev usefulness | 6 | 6 | Unchanged. Skills still do not scaffold a project. |
+| 5 | First-run experience | 3 | 7 | Init does not install Ollama or pull a model. |
+| 6 | Code quality | 7 | 7 | Unchanged. The terminal tool still uses `shell=True`. |
+| 7 | Tests and proof | 4 | 6 | Orchestrator, Anthropic, and Gemini are still not live HTTP. |
 
-Areas 5, 1, and 7 are the three lowest. Areas 2, 3, 4, and 6 were left alone on purpose.
+Areas 5, 1, and 7 were the three lowest and are the ones that changed. Areas 2, 3, 4, and 6 were left alone. The after column was scored on 2026-12-08 after the test run below.
 
 ## Before
 
@@ -56,4 +56,48 @@ The terminal tool uses `shell=True`. That is the sharp edge.
 
 ## After
 
-Not scored yet.
+Scored on 2026-12-08 after `python -m unittest discover -s tests -v`: **36 tests, OK**, about 2.5s. Ollama is not installed here, so nothing in this column is a live `llama3.2` answer.
+
+### 1. Any model, including local — 6
+
+OpenAI-compatible calls can stream. A local server test sent two SSE chunks, `FINAL\n` then `wire`, and the client kept the usage block from that stream: 4 input, 2 output, 1 cached. A server that answers the first POST with 503 gets one retry; the test counted 2 POSTs and then `FINAL\nretried`. A 400 on `stream: true` falls back to one JSON call. A worker ran against that streaming server and returned `wire`. That is the same `/v1/chat/completions` path Ollama and LM Studio use.
+
+Tool use is still the text protocol. Native `tool_calls` are not requested. The `ollama` binary is not on this machine, so the recorded run is the local HTTP server, not Ollama.
+
+### 2. Token cutting — 5
+
+Unchanged. The fixture measurement is still 9,604 characters to 1,286 (saved 8,318, about 2,079 tokens at 4 characters each). When a stream omits usage, the log marks output tokens as estimated instead of inventing an API count.
+
+### 3. Agent-to-agent control — 7
+
+Unchanged. Caps, the failure stop, and the yes-gate are still covered by `MockProvider` and temp files. Send, buy, and publish still do not perform the external action after yes.
+
+### 4. Game-dev usefulness — 6
+
+Unchanged. The six skills are the same notes. `lst-kit init` creates an empty `skills/` directory. It does not generate a Rojo tree.
+
+### 5. First-run experience — 7
+
+`lst-kit init` in an empty directory on this machine printed:
+
+```
+wrote lst-kit.toml
+created skills/
+nothing is listening at http://127.0.0.1:11434/v1. Start Ollama with `ollama serve`, then `ollama pull llama3.2`. Or run `lst-kit run --mock`.
+next:
+  lst-kit check
+  lst-kit skills
+  lst-kit run "Summarize what a Rojo project is" --mock
+```
+
+A second init keeps a file you edited. The README quickstart is those four commands. A refused connection to a provider named `ollama` includes `ollama serve`. Init does not download a model.
+
+### 6. Code quality — 7
+
+Unchanged. The new HTTP code is still the standard library: one retry, then give up. `shell=True` is still the terminal tool.
+
+### 7. Tests and proof — 6
+
+36 tests passed. New ones that are not `MockProvider`: a 503 then a 200, an SSE stream with usage, a 400 stream fallback, a worker reading that stream, and a refused connection whose message names `ollama serve`. `lst-kit init` is tested in a temp directory.
+
+Still mock-only or payload-only: the orchestrator and its caps, the approval gate's send/buy/publish no-ops, Anthropic, Gemini, and any real Ollama or LM Studio process.

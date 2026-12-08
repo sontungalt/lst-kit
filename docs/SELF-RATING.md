@@ -2,15 +2,15 @@
 
 Date of the first pass: 2026-12-08. Scores are 1–10. The before column was written from the tree at `bcd9bf9` before any of the fixes below. The after column is filled only after those fixes and a fresh test run.
 
-| # | Area | Before | After | Biggest gap now |
-| --- | --- | --- | --- | --- |
-| 1 | Any model, including local | 4 | 6 | Native tool calls are still not sent. Ollama itself was not executed. |
-| 2 | Token cutting | 5 | 5 | Unchanged. The cheap route is still the same model by default. |
-| 3 | Agent-to-agent control | 7 | 7 | Unchanged. Still proven with scripted replies. |
-| 4 | Game-dev usefulness | 6 | 6 | Unchanged. Skills still do not scaffold a project. |
-| 5 | First-run experience | 3 | 7 | Init does not install Ollama or pull a model. |
-| 6 | Code quality | 7 | 7 | Unchanged. The terminal tool still uses `shell=True`. |
-| 7 | Tests and proof | 4 | 6 | Orchestrator, Anthropic, and Gemini are still not live HTTP. |
+| # | Area | Before | After | Round 3 | Biggest gap now |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Any model, including local | 4 | 6 | 7 | Ollama itself was not executed. Gemini tool calls are built, not served over HTTP. |
+| 2 | Token cutting | 5 | 5 | 7 | The default cheap model is still the same `llama3.2`. |
+| 3 | Agent-to-agent control | 7 | 7 | 8 | Send, buy, and publish still do nothing after yes. The cap tests are still scripted. |
+| 4 | Game-dev usefulness | 6 | 6 | 6 | Skills still do not scaffold a Rojo project. |
+| 5 | First-run experience | 3 | 7 | 7 | Init does not install Ollama or pull a model. |
+| 6 | Code quality | 7 | 7 | 8 | The provider file is still the largest module. |
+| 7 | Tests and proof | 4 | 6 | 7 | Anthropic and Gemini are not called over the network. The orchestrator caps are still scripted. |
 
 Areas 5, 1, and 7 were the three lowest and are the ones that changed. Areas 2, 3, 4, and 6 were left alone. The after column was scored on 2026-12-08 after the test run below.
 
@@ -101,3 +101,41 @@ Unchanged. The new HTTP code is still the standard library: one retry, then give
 36 tests passed. New ones that are not `MockProvider`: a 503 then a 200, an SSE stream with usage, a 400 stream fallback, a worker reading that stream, and a refused connection whose message names `ollama serve`. `lst-kit init` is tested in a temp directory.
 
 Still mock-only or payload-only: the orchestrator and its caps, the approval gate's send/buy/publish no-ops, Anthropic, Gemini, and any real Ollama or LM Studio process.
+
+## Round 3
+
+Scored on 2026-12-08 after `python -m unittest discover -s tests -v`: **46 tests, OK**. Ollama is still not installed, so none of this is a `llama3.2` answer. The ideas (cost split, stable prefix, soft budget, one retry policy, tool errors that stay in the turn, NOW/NEXT wakes) are from langchain-ai/design-agent, Apache-2.0. The code is not copied from there.
+
+### 1. Any model, including local — 7
+
+A local server returned an OpenAI `tool_calls` list. The worker ran `list_dir` and then accepted `FINAL`. Anthropic payloads put `cache_control` on the system text and the last tool. Gemini payloads send `functionDeclarations`. A server that rejects tools with 400 still falls back to the text protocol. Streaming and the new retry layer are on the same OpenAI-compatible path Ollama and LM Studio use.
+
+### 2. Token cutting — 7
+
+One HTTP response reported 100 input, 40 cache-read, 10 cache-write, and 5 output tokens. With a test price of $1 per token, `lst-kit usage` printed **usd 105.000000**, **cache hit ratio 0.40**, and **cache write usd 10.000000**. `llama3.2` in `prices.toml` is 0. Two calls in that run sent the same system text. `Today is 2026-12-08.` was on the user turn, not in the system prompt. A changed system string is reported by `PrefixWatch`.
+
+The checked-in cheap model is still `llama3.2`, same as the main model, so routing still does not move easy tasks unless you edit the config.
+
+### 3. Agent-to-agent control — 8
+
+NOW events at t=0 and t=1, plus a progress note, came out as one wake at t=5. A planner on a local HTTP server that replied `DONE` / `[quiet]` finished with an empty post and an empty transcript. Two `read_file` calls that escaped the workspace came back as `TOOL ERROR` and stopped the step at 2 failures. The model server was called twice, not a third time.
+
+Send, buy, and publish are still recorded and not performed. The two-message cap is still covered by scripted replies.
+
+### 4. Game-dev usefulness — 6
+
+Unchanged.
+
+### 5. First-run experience — 7
+
+Unchanged from the previous round, plus `lst-kit usage` to read the log. Init still does not pull a model.
+
+### 6. Code quality — 8
+
+The terminal tool runs `subprocess` with an argument list and `shell=False`. Output is capped at 32,000 characters. The new modules are small and use only the standard library. `provider.py` is still the longest file.
+
+### 7. Tests and proof — 7
+
+46 tests passed. Provider behavior in this round was checked against a local HTTP server: priced usage, native tool calls, the budget note on the second request, five retries whose waits were 0.5+1+2+4+8 = 15.5 seconds (6 POSTs, then the error), and a stream that died after `hi` (1 POST, `retry` is false). `[quiet]` used that same kind of server as the planner.
+
+Not on the network: Anthropic, Gemini, and the orchestrator cap tests. Not run: the `ollama` binary.

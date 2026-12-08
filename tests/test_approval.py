@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anyharness.approval import ApprovalGate, classify_risk, explicit_yes
-from anyharness.usage import UsageLog
+from lst_kit.approval import ApprovalGate, classify_risk, explicit_yes
+from lst_kit.usage import UsageLog
 from tests.helpers import make_worker
 
 

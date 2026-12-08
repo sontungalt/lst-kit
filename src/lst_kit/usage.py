@@ -5,8 +5,8 @@ import time
 import uuid
 from pathlib import Path
 
-from anyharness.compress import Compressed
-from anyharness.types import Completion
+from lst_kit.compress import Compressed
+from lst_kit.types import Completion
 
 
 class UsageLog:

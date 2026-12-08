@@ -1,4 +1,4 @@
-from anyharness.cli import main
+from lst_kit.cli import main
 
 if __name__ == "__main__":
     raise SystemExit(main())

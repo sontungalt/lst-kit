@@ -1,12 +1,12 @@
-"""Load anyharness.toml. API keys stay in the environment."""
+"""Load lst-kit.toml. API keys stay in the environment."""
 
 import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from anyharness.provider import AnthropicProvider, GeminiProvider, OpenAICompatProvider, Provider
-from anyharness.types import HarnessError
+from lst_kit.provider import AnthropicProvider, GeminiProvider, OpenAICompatProvider, Provider
+from lst_kit.types import HarnessError
 
 
 @dataclass(frozen=True)
@@ -52,10 +52,10 @@ def default_config() -> Config:
 def resolve_config_path(path: Path | None = None) -> Path | None:
     if path is not None:
         return path
-    env = os.environ.get("ANYHARNESS_CONFIG")
+    env = os.environ.get("LST_KIT_CONFIG")
     if env:
         return Path(env).expanduser()
-    cwd = Path.cwd() / "anyharness.toml"
+    cwd = Path.cwd() / "lst-kit.toml"
     if cwd.is_file():
         return cwd
     return None

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anyharness.orchestrator import (
+from lst_kit.orchestrator import (
     Done,
     Orchestrator,
     Policy,
@@ -11,8 +11,8 @@ from anyharness.orchestrator import (
     classify_worker,
     parse_planner,
 )
-from anyharness.provider import MockProvider
-from anyharness.usage import UsageLog
+from lst_kit.provider import MockProvider
+from lst_kit.usage import UsageLog
 from tests.helpers import make_worker
 
 

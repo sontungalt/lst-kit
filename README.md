@@ -1,8 +1,10 @@
-# anyharness
+# lst-kit
 
-anyharness is a small library and CLI for running agents against any chat model, including one on your own machine. Skills load when they are needed, tool output is shortened before the model reads it, and an orchestrator can hand a task to named workers.
+lst-kit: an open-source AI harness for any model, including local LLMs.
 
-It is written in Python. The project is a library and a command, and it should install on a school laptop in one step. Python 3.11 already includes TOML, JSON, HTTP, and `unittest`, so a checkout runs after one `pip install` with nothing else to compile. The same source runs offline against Ollama.
+Skills load when they are needed, tool output is shortened before the model reads it, and an orchestrator can hand a task to named workers.
+
+It is written in Python. The command is `lst-kit`. Code imports it as `lst_kit`, because a Python module name cannot contain a hyphen. Python 3.11 already includes TOML, JSON, HTTP, and `unittest`, so a checkout runs after one `pip install` with nothing else to compile. The same source runs offline against Ollama.
 
 ## Quickstart
 
@@ -10,12 +12,12 @@ From a checkout:
 
 ```bash
 python -m pip install -e .
-anyharness skills
-anyharness run "Summarize what a Rojo project is" --mock
+lst-kit skills
+lst-kit run "Summarize what a Rojo project is" --mock
 python examples/orchestrator_ollama.py --mock
 ```
 
-`anyharness skills` prints names and descriptions. The body of a skill stays out of the prompt until the agent calls `load_skill`. `--mock` answers without a model or an API key.
+`lst-kit skills` prints names and descriptions. The body of a skill stays out of the prompt until the agent calls `load_skill`. `--mock` answers without a model or an API key.
 
 ## Ollama
 
@@ -41,11 +43,11 @@ A small model sometimes ignores the handoff format. The run then ends with the p
 
 ## Config
 
-`anyharness.toml` in the current directory, or the path in `ANYHARNESS_CONFIG`. `api_key_env` names the environment variable that holds the key. Put keys only in the environment.
+`lst-kit.toml` in the current directory, or the path in `LST_KIT_CONFIG`. `api_key_env` names the environment variable that holds the key. Put keys only in the environment.
 
 `[run]` chooses the main provider and the cheap one. Easy tasks (summarize, classify, translate, and the other words in `route.py`) go to the cheap model. Anything else, including a task the router does not recognize, stays on the main model.
 
-These are all `kind = "openai"`, and they only differ by `base_url`: Ollama, LM Studio, llama.cpp server, vLLM, OpenRouter, Groq, xAI, and OpenAI. Anthropic is `kind = "anthropic"`. Gemini is `kind = "gemini"`. The checked-in config has a block for each. `anyharness check` prints them and whether each key is set. It does not print the key.
+These are all `kind = "openai"`, and they only differ by `base_url`: Ollama, LM Studio, llama.cpp server, vLLM, OpenRouter, Groq, xAI, and OpenAI. Anthropic is `kind = "anthropic"`. Gemini is `kind = "gemini"`. The checked-in config has a block for each. `lst-kit check` prints them and whether each key is set. It does not print the key.
 
 ## Add a skill
 
@@ -62,7 +64,7 @@ description: When the agent should load this.
 Steps live here. v0.1 reads SKILL.md only.
 ```
 
-Put the folder in `./skills`, in `~/.anyharness/skills`, or add its parent to `[skills] paths`. When two skills share a name, the earlier path wins. The starter pack (Rojo, Lune, Selene, VFX, models, shaders) is inside the package. A skill with the same name in your folder replaces it.
+Put the folder in `./skills`, in `~/.lst-kit/skills`, or add its parent to `[skills] paths`. When two skills share a name, the earlier path wins. The starter pack (Rojo, Lune, Selene, VFX, models, shaders) is inside the package. A skill with the same name in your folder replaces it.
 
 ## Add a provider
 
@@ -77,7 +79,7 @@ model = "local-model"
 
 Set `[run] provider = "mybox"`. Add `api_key_env` only when the server wants a bearer token. Leave it off for a local server.
 
-A protocol that is not chat completions needs a class with `complete(messages, *, model, temperature, max_tokens, cache_prefix)` in `src/anyharness/provider.py`, and one branch in `build_provider` in `config.py`. Return a `Completion` using the token counts the API sent.
+A protocol that is not chat completions needs a class with `complete(messages, *, model, temperature, max_tokens, cache_prefix)` in `src/lst_kit/provider.py`, and one branch in `build_provider` in `config.py`. Return a `Completion` using the token counts the API sent.
 
 ## Workers
 
@@ -97,7 +99,7 @@ A long transcript replaces the middle turns with one line each. That note is cut
 
 Anthropic gets a cache breakpoint when the system prompt is long enough for their API (about 4,000 characters). Shorter prompts are sent plain, because a breakpoint on a short prefix is rejected. OpenAI-compatible servers and Gemini cache on their side. `cached_tokens` is stored when the response includes it.
 
-Every run appends `.anyharness/usage.jsonl` and prints a total. The mock estimates tokens as characters/4. Live providers store the API's numbers.
+Every run appends `.lst-kit/usage.jsonl` and prints a total. The mock estimates tokens as characters/4. Live providers store the API's numbers.
 
 ## Tests
 

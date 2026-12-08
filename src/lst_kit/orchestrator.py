@@ -3,10 +3,10 @@
 import re
 from dataclasses import dataclass
 
-from anyharness.agent import Worker, WorkerResult
-from anyharness.compress import trim_messages
-from anyharness.types import HarnessError, Message
-from anyharness.usage import UsageLog
+from lst_kit.agent import Worker, WorkerResult
+from lst_kit.compress import trim_messages
+from lst_kit.types import HarnessError, Message
+from lst_kit.usage import UsageLog
 
 MAX_EXCHANGES = 2
 MAX_FAILURES = 2

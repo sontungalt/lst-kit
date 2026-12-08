@@ -2,11 +2,11 @@
 
 from pathlib import Path
 
-from anyharness.agent import Worker
-from anyharness.approval import ApprovalGate
-from anyharness.provider import MockProvider
-from anyharness.skills import SkillIndex
-from anyharness.usage import UsageLog
+from lst_kit.agent import Worker
+from lst_kit.approval import ApprovalGate
+from lst_kit.provider import MockProvider
+from lst_kit.skills import SkillIndex
+from lst_kit.usage import UsageLog
 
 
 def make_worker(name, replies, workspace: Path, model="test-model", usage=None, gate=None, **kwargs):

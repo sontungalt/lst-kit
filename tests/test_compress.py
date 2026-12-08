@@ -1,8 +1,8 @@
 import unittest
 from pathlib import Path
 
-from anyharness.compress import compress_tool_output, estimate_tokens, trim_messages
-from anyharness.types import Message
+from lst_kit.compress import compress_tool_output, estimate_tokens, trim_messages
+from lst_kit.types import Message
 
 ROOT = Path(__file__).resolve().parents[1]
 LOG = ROOT / "examples" / "fixtures" / "rojo-build.log"

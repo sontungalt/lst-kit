@@ -28,12 +28,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from anyharness.agent import Worker
-from anyharness.approval import ApprovalGate
-from anyharness.orchestrator import Orchestrator, format_transcript
-from anyharness.provider import MockProvider, OpenAICompatProvider
-from anyharness.skills import load_skills
-from anyharness.usage import UsageLog
+from lst_kit.agent import Worker
+from lst_kit.approval import ApprovalGate
+from lst_kit.orchestrator import Orchestrator, format_transcript
+from lst_kit.provider import MockProvider, OpenAICompatProvider
+from lst_kit.skills import load_skills
+from lst_kit.usage import UsageLog
 
 MODEL = "llama3.2"
 GOAL = (
@@ -79,11 +79,11 @@ def main() -> int:
     designer_model = os.environ.get("DESIGNER_MODEL", MODEL)
     scripter_model = os.environ.get("SCRIPTER_MODEL", MODEL)
     planner_model = os.environ.get("PLANNER_MODEL", MODEL)
-    usage = UsageLog(Path.cwd() / ".anyharness" / "usage.jsonl")
-    skills = load_skills([ROOT / "skills", Path.home() / ".anyharness" / "skills"])
+    usage = UsageLog(Path.cwd() / ".lst-kit" / "usage.jsonl")
+    skills = load_skills([ROOT / "skills", Path.home() / ".lst-kit" / "skills"])
     gate = ApprovalGate()
 
-    with tempfile.TemporaryDirectory(prefix="anyharness-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="lst-kit-") as temporary:
         work = Path(temporary)
         fill_workspace(work)
         if args.mock:

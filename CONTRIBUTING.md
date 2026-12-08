@@ -18,11 +18,11 @@ A skill is a directory with `SKILL.md`. Frontmatter is `name` and `description`.
 
 v0.1 does not load files next to `SKILL.md`. Keep the instructions in that one file so a dropped-in Claude Code or Codex skill still works if its steps are in `SKILL.md`.
 
-Starter skills live in `src/anyharness/pack/`.
+Starter skills live in `src/lst_kit/pack/`.
 
 ## Providers
 
-An OpenAI-compatible endpoint is a block in `anyharness.toml`. It does not need an adapter.
+An OpenAI-compatible endpoint is a block in `lst-kit.toml`. It does not need an adapter.
 
 Anything else implements `complete` and returns a `Completion`. Add one branch in `build_provider`. Copy token counts from the response. Keys come from the environment named by `api_key_env`, never from the config file and never from the command line.
 

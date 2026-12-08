@@ -2,7 +2,7 @@
 
 import re
 
-from anyharness.types import Message
+from lst_kit.types import Message
 
 # CSI color and cursor sequences. Build logs are full of these.
 _ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")

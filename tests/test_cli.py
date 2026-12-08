@@ -4,7 +4,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 
-from anyharness.cli import main
+from lst_kit.cli import main
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,7 +21,7 @@ class CliTests(unittest.TestCase):
 
         listed = StringIO()
         with redirect_stdout(listed):
-            code = main(["skills", "--config", str(ROOT / "anyharness.toml")])
+            code = main(["skills", "--config", str(ROOT / "lst-kit.toml")])
         self.assertEqual(code, 0)
         text = listed.getvalue()
         self.assertIn("roblox-rojo:", text)
@@ -29,7 +29,7 @@ class CliTests(unittest.TestCase):
 
         checked = StringIO()
         with redirect_stdout(checked):
-            code = main(["check", "--config", str(ROOT / "anyharness.toml")])
+            code = main(["check", "--config", str(ROOT / "lst-kit.toml")])
         self.assertEqual(code, 0)
         text = checked.getvalue()
         self.assertIn("ollama", text)

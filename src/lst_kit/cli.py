@@ -1,20 +1,23 @@
-"""Command line. `anyharness run`, `skills`, and `check`."""
+"""Command line. `lst-kit run`, `skills`, and `check`."""
 
 import argparse
 import os
 from pathlib import Path
 
-from anyharness.agent import Worker
-from anyharness.approval import ApprovalGate
-from anyharness.config import build_provider, load_config
-from anyharness.provider import MockProvider
-from anyharness.skills import load_skills
-from anyharness.types import HarnessError
-from anyharness.usage import UsageLog
+from lst_kit.agent import Worker
+from lst_kit.approval import ApprovalGate
+from lst_kit.config import build_provider, load_config
+from lst_kit.provider import MockProvider
+from lst_kit.skills import load_skills
+from lst_kit.types import HarnessError
+from lst_kit.usage import UsageLog
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="anyharness", description="A small harness for any model.")
+    parser = argparse.ArgumentParser(
+        prog="lst-kit",
+        description="lst-kit: an open-source AI harness for any model, including local LLMs.",
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     run = sub.add_parser("run", help="one worker, one task")
@@ -44,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
 def _run(args) -> int:
     workspace = Path(args.workspace).resolve()
     config = _maybe_config(args.config)
-    usage = UsageLog(workspace / ".anyharness" / "usage.jsonl")
+    usage = UsageLog(workspace / ".lst-kit" / "usage.jsonl")
     skills = load_skills(_search_paths(config))
     if args.mock:
         provider = MockProvider(["FINAL\nmock ok"])
@@ -114,7 +117,7 @@ def _check(args) -> int:
 def _maybe_config(path: str | None):
     if path:
         return load_config(Path(path))
-    found = Path.cwd() / "anyharness.toml"
+    found = Path.cwd() / "lst-kit.toml"
     if found.is_file():
         return load_config(found)
     return None
@@ -122,4 +125,4 @@ def _maybe_config(path: str | None):
 
 def _search_paths(config) -> list[Path]:
     extra = list(config.skill_paths) if config is not None else []
-    return extra + [Path.cwd() / "skills", Path.home() / ".anyharness" / "skills"]
+    return extra + [Path.cwd() / "skills", Path.home() / ".lst-kit" / "skills"]

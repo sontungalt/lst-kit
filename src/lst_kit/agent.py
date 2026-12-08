@@ -6,13 +6,13 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from anyharness.approval import ApprovalGate
-from anyharness.compress import Compressed, compress_tool_output, trim_messages
-from anyharness.provider import Provider
-from anyharness.route import route_task
-from anyharness.skills import SkillIndex
-from anyharness.types import HarnessError, Message
-from anyharness.usage import UsageLog
+from lst_kit.approval import ApprovalGate
+from lst_kit.compress import Compressed, compress_tool_output, trim_messages
+from lst_kit.provider import Provider
+from lst_kit.route import route_task
+from lst_kit.skills import SkillIndex
+from lst_kit.types import HarnessError, Message
+from lst_kit.usage import UsageLog
 
 _FENCE = re.compile(r"```[A-Za-z0-9_+-]*")
 _TOOL_NAME = re.compile(r"[A-Za-z0-9_-]+")

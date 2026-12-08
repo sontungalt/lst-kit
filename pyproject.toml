@@ -3,13 +3,13 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "anyharness"
+name = "lst-kit"
 version = "0.1.0"
-description = "A small agent harness for any model, including local LLMs."
+description = "lst-kit: an open-source AI harness for any model, including local LLMs."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-authors = [{ name = "anyharness contributors" }]
+authors = [{ name = "lst-kit contributors" }]
 keywords = ["agents", "llm", "ollama", "roblox"]
 classifiers = [
     "License :: OSI Approved :: MIT License",
@@ -17,10 +17,10 @@ classifiers = [
 ]
 
 [project.scripts]
-anyharness = "anyharness.cli:main"
+lst-kit = "lst_kit.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-anyharness = ["pack/*/*.md"]
+lst_kit = ["pack/*/*.md"]

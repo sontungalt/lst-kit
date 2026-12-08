@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anyharness.skills import load_skills
+from lst_kit.skills import load_skills
 from tests.helpers import make_worker
 
 PACK = {

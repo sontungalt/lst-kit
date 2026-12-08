@@ -3,14 +3,14 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from anyharness.provider import (
+from lst_kit.provider import (
     OpenAICompatProvider,
     anthropic_payload,
     completion_from_gemini,
     completion_from_openai,
     openai_payload,
 )
-from anyharness.types import HarnessError, Message
+from lst_kit.types import HarnessError, Message
 
 
 class _Handler(BaseHTTPRequestHandler):

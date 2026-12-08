@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from anyharness.provider import MockProvider
-from anyharness.route import route_task
+from lst_kit.provider import MockProvider
+from lst_kit.route import route_task
 from tests.helpers import make_worker
 
 

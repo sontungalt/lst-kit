@@ -6,7 +6,7 @@ import urllib.parse
 import urllib.request
 from typing import Protocol
 
-from anyharness.types import Completion, HarnessError, Message, Usage
+from lst_kit.types import Completion, HarnessError, Message, Usage
 
 
 class Provider(Protocol):

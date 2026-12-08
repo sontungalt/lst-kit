@@ -2,7 +2,7 @@ import os
 import unittest
 from pathlib import Path
 
-from anyharness.config import load_config
+from lst_kit.config import load_config
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -11,7 +11,7 @@ class ConfigTests(unittest.TestCase):
     def test_repo_config(self):
         old = os.environ.pop("OLLAMA_HOST", None)
         try:
-            config = load_config(ROOT / "anyharness.toml")
+            config = load_config(ROOT / "lst-kit.toml")
         finally:
             if old is not None:
                 os.environ["OLLAMA_HOST"] = old
@@ -29,7 +29,7 @@ class ConfigTests(unittest.TestCase):
         old = os.environ.get("OLLAMA_HOST")
         os.environ["OLLAMA_HOST"] = "http://10.0.0.8:11434"
         try:
-            config = load_config(ROOT / "anyharness.toml")
+            config = load_config(ROOT / "lst-kit.toml")
         finally:
             if old is None:
                 os.environ.pop("OLLAMA_HOST", None)

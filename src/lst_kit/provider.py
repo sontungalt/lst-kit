@@ -1,9 +1,11 @@
 """One complete() method. Adapters speak HTTP. The mock speaks a list of replies."""
 
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable
 from typing import Protocol
 
 from lst_kit.types import Completion, HarnessError, Message, Usage
@@ -22,7 +24,12 @@ class Provider(Protocol):
         temperature: float = 0.2,
         max_tokens: int = 1024,
         cache_prefix: bool = True,
+        stream: bool = False,
+        on_delta: Callable[[str], None] | None = None,
     ) -> Completion: ...
+
+
+_RETRY_HTTP = {429, 502, 503, 504}
 
 # Anthropic rejects cache_control on a short prefix. 4000 chars is about 1000 tokens.
 _CACHE_MIN_CHARS = 4000
@@ -31,23 +38,61 @@ _GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:g
 
 
 def post_json(url: str, payload: dict, headers: dict, timeout: float) -> dict:
-    body = json.dumps(payload).encode()
-    request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    with _open(url, payload, headers, timeout) as response:
+        raw = response.read().decode()
+    return _decode_json(url, raw)
+
+
+def probe_base(base_url: str, timeout: float = 2.0) -> str:
+    """One GET, no retry. Used by `lst-kit init` so a down server fails fast."""
+    url = base_url.rstrip("/") + "/models"
+    request = urllib.request.Request(url, method="GET")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            raw = response.read().decode()
+            response.read(32)
     except urllib.error.HTTPError as exc:
-        detail = exc.read().decode(errors="replace")[:800]
-        raise HarnessError(f"{_public_url(url)} returned {exc.code}: {detail}") from exc
+        return f"{_public_url(url)} returned {exc.code}"
     except urllib.error.URLError as exc:
-        raise HarnessError(f"could not reach {_public_url(url)}: {exc.reason}") from exc
-    try:
-        data = json.loads(raw)
-    except json.JSONDecodeError as exc:
-        raise HarnessError(f"{_public_url(url)} returned non-json") from exc
-    if not isinstance(data, dict):
-        raise HarnessError(f"{_public_url(url)} returned a non-object")
-    return data
+        return str(explain_url_error(base_url, exc))
+    return f"reachable ({_public_url(url)})"
+
+
+def explain_url_error(url: str, exc: urllib.error.URLError) -> HarnessError:
+    host = _public_url(url)
+    reason = exc.reason
+    text = str(reason).lower()
+    timed_out = isinstance(reason, TimeoutError) or "timed out" in text
+    if timed_out:
+        return HarnessError(f"timed out contacting {host}. The server did not answer in time.", retry=True)
+    refused = "refused" in text or "nodename" in text or "name or service not known" in text
+    if refused:
+        hint = ""
+        if ":11434" in host:
+            hint = " Start Ollama with `ollama serve`, then `ollama pull llama3.2`."
+        return HarnessError(f"nothing is listening at {host}.{hint} Or run `lst-kit run --mock`.", retry=True)
+    return HarnessError(f"could not reach {host}: {reason}", retry=True)
+
+
+def _open(url: str, payload: dict, headers: dict, timeout: float, attempts: int = 2):
+    """POST once, and once more on a timeout, a refused connection, or 429/502/503/504."""
+    body = json.dumps(payload).encode()
+    last = HarnessError(f"could not reach {_public_url(url)}", retry=False)
+    for attempt in range(attempts):
+        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        try:
+            return urllib.request.urlopen(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode(errors="replace")[:800]
+            last = HarnessError(
+                f"{_public_url(url)} returned {exc.code}: {detail}",
+                retry=exc.code in _RETRY_HTTP,
+            )
+        except urllib.error.URLError as exc:
+            last = explain_url_error(url, exc)
+        if not last.retry or attempt + 1 == attempts:
+            raise last
+        time.sleep(0.2)
+    raise last
 
 
 def openai_payload(messages: list[Message], *, model: str, temperature: float, max_tokens: int) -> dict:
@@ -177,15 +222,63 @@ class OpenAICompatProvider:
         temperature: float = 0.2,
         max_tokens: int = 1024,
         cache_prefix: bool = True,
+        stream: bool = False,
+        on_delta: Callable[[str], None] | None = None,
     ) -> Completion:
         del cache_prefix  # These servers cache a stable prefix on their own.
         self._require_key()
-        payload = openai_payload(messages, model=model, temperature=temperature, max_tokens=max_tokens)
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        data = post_json(self.base_url + "/chat/completions", payload, headers, self.timeout)
-        return completion_from_openai(data, model=model, provider=self.name)
+        url = self.base_url + "/chat/completions"
+        payload = openai_payload(messages, model=model, temperature=temperature, max_tokens=max_tokens)
+        if stream:
+            payload["stream"] = True
+            payload["stream_options"] = {"include_usage": True}
+        try:
+            response = self._open_chat(url, payload, headers)
+        except HarnessError as exc:
+            if not stream or "returned 400" not in str(exc):
+                raise
+            payload.pop("stream", None)
+            payload.pop("stream_options", None)
+            response = self._open_chat(url, payload, headers)
+            stream = False
+        with response:
+            if not stream:
+                completion = completion_from_openai(
+                    _decode_json(url, response.read().decode()),
+                    model=model,
+                    provider=self.name,
+                )
+            else:
+                completion = _read_openai_body(
+                    response,
+                    url=url,
+                    model=model,
+                    provider=self.name,
+                    on_delta=on_delta,
+                )
+        if completion.usage.estimated:
+            prompt = "\n".join(message.content for message in messages)
+            completion.usage.input_tokens = max(1, len(prompt) // 4)
+        return completion
+
+    def _open_chat(self, url: str, payload: dict, headers: dict):
+        try:
+            return _open(url, payload, headers, self.timeout)
+        except HarnessError as exc:
+            raise self._hint(exc) from exc
+
+    def _hint(self, exc: HarnessError) -> HarnessError:
+        if self.name != "ollama" or "ollama serve" in str(exc):
+            return exc
+        if "nothing is listening" not in str(exc) and "timed out contacting" not in str(exc):
+            return exc
+        return HarnessError(
+            f"{exc} Start Ollama with `ollama serve`, then `ollama pull llama3.2`.",
+            retry=exc.retry,
+        )
 
     def _require_key(self) -> None:
         if self.api_key_env and not self.api_key:
@@ -207,7 +300,10 @@ class AnthropicProvider:
         temperature: float = 0.2,
         max_tokens: int = 1024,
         cache_prefix: bool = True,
+        stream: bool = False,
+        on_delta: Callable[[str], None] | None = None,
     ) -> Completion:
+        del stream, on_delta  # Anthropic stays one JSON response. OpenAI-compatible servers stream.
         if not self.api_key:
             raise HarnessError(f"{self.name} needs {self.api_key_env} in the environment")
         payload = anthropic_payload(
@@ -241,8 +337,10 @@ class GeminiProvider:
         temperature: float = 0.2,
         max_tokens: int = 1024,
         cache_prefix: bool = True,
+        stream: bool = False,
+        on_delta: Callable[[str], None] | None = None,
     ) -> Completion:
-        del cache_prefix  # Record cachedContentTokenCount when the API sends it.
+        del cache_prefix, stream, on_delta  # Record cachedContentTokenCount when the API sends it.
         if not self.api_key:
             raise HarnessError(f"{self.name} needs {self.api_key_env} in the environment")
         payload = gemini_payload(messages, temperature=temperature, max_tokens=max_tokens)
@@ -269,8 +367,10 @@ class MockProvider:
         temperature: float = 0.2,
         max_tokens: int = 1024,
         cache_prefix: bool = True,
+        stream: bool = False,
+        on_delta: Callable[[str], None] | None = None,
     ) -> Completion:
-        del temperature, max_tokens
+        del temperature, max_tokens, stream, on_delta
         self.calls.append({"model": model, "messages": list(messages), "cache_prefix": cache_prefix})
         text = self.replies.pop(0) if self.replies else "FINAL\ndone"
         prompt = "\n".join(message.content for message in messages)
@@ -284,6 +384,65 @@ class MockProvider:
                 cached_tokens=0,
             ),
         )
+
+
+def _decode_json(url: str, raw: str) -> dict:
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise HarnessError(f"{_public_url(url)} returned non-json") from exc
+    if not isinstance(data, dict):
+        raise HarnessError(f"{_public_url(url)} returned a non-object")
+    return data
+
+
+def _read_openai_body(response, *, url: str, model: str, provider: str, on_delta) -> Completion:
+    ctype = (response.headers.get("Content-Type") or "").lower()
+    if "text/event-stream" in ctype:
+        lines = (raw.decode(errors="replace") for raw in response)
+        return _consume_sse(lines, model=model, provider=provider, on_delta=on_delta)
+    raw = response.read().decode()
+    if raw.lstrip().startswith("data:"):
+        return _consume_sse(raw.splitlines(), model=model, provider=provider, on_delta=on_delta)
+    return completion_from_openai(_decode_json(url, raw), model=model, provider=provider)
+
+
+def _consume_sse(lines, *, model: str, provider: str, on_delta) -> Completion:
+    parts: list[str] = []
+    usage = Usage()
+    saw_usage = False
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line.startswith("data:"):
+            continue
+        data = line[5:].strip()
+        if data == "[DONE]":
+            break
+        try:
+            chunk = json.loads(data)
+        except json.JSONDecodeError:
+            continue
+        choices = chunk.get("choices") or []
+        if choices:
+            delta = (choices[0].get("delta") or {}).get("content") or ""
+            if delta:
+                parts.append(delta)
+                if on_delta is not None:
+                    on_delta(delta)
+        raw_usage = chunk.get("usage")
+        if isinstance(raw_usage, dict) and raw_usage:
+            saw_usage = True
+            details = raw_usage.get("prompt_tokens_details") or {}
+            cached = details.get("cached_tokens") or raw_usage.get("cache_read_input_tokens") or 0
+            usage = Usage(
+                input_tokens=int(raw_usage.get("prompt_tokens") or 0),
+                output_tokens=int(raw_usage.get("completion_tokens") or 0),
+                cached_tokens=int(cached or 0),
+            )
+    text = "".join(parts)
+    if not saw_usage:
+        usage = Usage(output_tokens=max(1, len(text) // 4) if text else 0, estimated=True)
+    return Completion(text=text, usage=usage, model=model, provider=provider)
 
 
 def _public_url(url: str) -> str:

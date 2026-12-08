@@ -3,6 +3,7 @@
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -127,6 +128,8 @@ class Worker:
     temperature: float = 0.2
     max_tokens: int = 1024
     context_budget: int = 6000
+    stream: bool = False
+    on_delta: Callable[[str], None] | None = None
 
     def run(self, task: str) -> WorkerResult:
         provider, model, route = self._pick(task)
@@ -144,6 +147,8 @@ class Worker:
                     temperature=self.temperature,
                     max_tokens=self.max_tokens,
                     cache_prefix=True,
+                    stream=self.stream,
+                    on_delta=self.on_delta,
                 )
             except HarnessError as exc:
                 return WorkerResult(False, str(exc), "error")

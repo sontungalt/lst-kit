@@ -26,6 +26,7 @@ class UsageLog:
                 "input_tokens": completion.usage.input_tokens,
                 "output_tokens": completion.usage.output_tokens,
                 "cached_tokens": completion.usage.cached_tokens,
+                "estimated": completion.usage.estimated,
             }
         )
 
@@ -78,9 +79,11 @@ class UsageLog:
             f"  compression {totals['before_chars']} -> {totals['after_chars']} chars "
             f"(saved {totals['saved_chars']})"
         )
+        estimated = any(event.get("estimated") for event in self.events if event["kind"] == "completion")
+        suffix = " (estimated)" if estimated else ""
         lines.append(
             f"  tokens in {totals['input_tokens']} out {totals['output_tokens']} "
-            f"cached {totals['cached_tokens']}"
+            f"cached {totals['cached_tokens']}{suffix}"
         )
         return "\n".join(lines)
 

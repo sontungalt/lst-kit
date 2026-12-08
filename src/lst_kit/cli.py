@@ -2,12 +2,13 @@
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 from lst_kit.agent import Worker
 from lst_kit.approval import ApprovalGate
-from lst_kit.config import build_provider, load_config
-from lst_kit.provider import MockProvider
+from lst_kit.config import INIT_TOML, build_provider, load_config
+from lst_kit.provider import MockProvider, probe_base
 from lst_kit.skills import load_skills
 from lst_kit.types import HarnessError
 from lst_kit.usage import UsageLog
@@ -19,6 +20,9 @@ def main(argv: list[str] | None = None) -> int:
         description="lst-kit: an open-source AI harness for any model, including local LLMs.",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
+
+    init = sub.add_parser("init", help="write lst-kit.toml and skills/ if they are missing")
+    init.add_argument("--dir", default=".", help="directory to set up")
 
     run = sub.add_parser("run", help="one worker, one task")
     run.add_argument("task")
@@ -34,6 +38,8 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     try:
+        if args.cmd == "init":
+            return _init(args)
         if args.cmd == "run":
             return _run(args)
         if args.cmd == "skills":
@@ -42,6 +48,36 @@ def main(argv: list[str] | None = None) -> int:
     except HarnessError as exc:
         print(f"error: {exc}")
         return 1
+
+
+def _delta(text: str) -> None:
+    sys.stderr.write(text)
+    sys.stderr.flush()
+
+
+def _init(args) -> int:
+    root = Path(args.dir).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    config_path = root / "lst-kit.toml"
+    if config_path.exists():
+        print(f"kept {config_path.name}")
+    else:
+        config_path.write_text(INIT_TOML, encoding="utf-8")
+        print(f"wrote {config_path.name}")
+    skills = root / "skills"
+    if not skills.exists():
+        skills.mkdir()
+        print("created skills/")
+    (root / ".lst-kit").mkdir(exist_ok=True)
+    config = load_config(config_path)
+    ollama = config.providers.get("ollama")
+    if ollama is not None and ollama.base_url:
+        print(probe_base(ollama.base_url))
+    print("next:")
+    print("  lst-kit check")
+    print("  lst-kit skills")
+    print('  lst-kit run "Summarize what a Rojo project is" --mock')
+    return 0
 
 
 def _run(args) -> int:
@@ -80,9 +116,14 @@ def _run(args) -> int:
         cheap_model=cheap_model,
         max_steps=max_steps,
         context_budget=budget,
+        stream=not args.mock,
+        on_delta=None if args.mock else _delta,
     )
     result = worker.run(args.task)
-    print(result.text)
+    if not result.ok and result.kind == "error":
+        print(f"error: {result.text}")
+    else:
+        print(result.text)
     print(usage.render())
     return 0 if result.ok else 1
 

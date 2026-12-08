@@ -8,6 +8,25 @@ from pathlib import Path
 from lst_kit.provider import AnthropicProvider, GeminiProvider, OpenAICompatProvider, Provider
 from lst_kit.types import HarnessError
 
+INIT_TOML = """\
+# Written by `lst-kit init`. Put API keys in the environment, not here.
+
+[run]
+provider = "ollama"
+model = "llama3.2"
+cheap_provider = "ollama"
+cheap_model = "llama3.2"
+request_timeout = 120
+
+[skills]
+paths = ["skills"]
+
+[providers.ollama]
+kind = "openai"
+base_url = "http://127.0.0.1:11434/v1"
+model = "llama3.2"
+"""
+
 
 @dataclass(frozen=True)
 class ProviderSpec:

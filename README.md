@@ -8,16 +8,16 @@ It is written in Python. The command is `lst-kit`. Code imports it as `lst_kit`,
 
 ## Quickstart
 
-From a checkout:
-
 ```bash
 python -m pip install -e .
+lst-kit init
 lst-kit skills
 lst-kit run "Summarize what a Rojo project is" --mock
-python examples/orchestrator_ollama.py --mock
 ```
 
-`lst-kit skills` prints names and descriptions. The body of a skill stays out of the prompt until the agent calls `load_skill`. `--mock` answers without a model or an API key.
+`lst-kit init` writes `lst-kit.toml` when you do not already have one, creates `skills/`, and says whether anything is listening on the Ollama URL. It does not overwrite a config you already edited. `lst-kit skills` prints names and descriptions. The body of a skill stays out of the prompt until the agent calls `load_skill`.
+
+A live run streams tokens on stderr and tries a dropped connection once. `lst-kit run --mock` skips the server. The two-worker example is `python examples/orchestrator_ollama.py --mock`.
 
 ## Ollama
 
@@ -29,7 +29,7 @@ ollama serve
 python examples/orchestrator_ollama.py
 ```
 
-`ollama serve` is only needed when the server is not already running. The client uses `http://127.0.0.1:11434/v1`. Set `OLLAMA_HOST` if it listens somewhere else.
+`ollama serve` is only needed when the server is not already running. The client uses `http://127.0.0.1:11434/v1`. Set `OLLAMA_HOST` if it listens somewhere else. If init says nothing is listening, start Ollama before a live run.
 
 Each worker can use its own model. Both default to `llama3.2`:
 

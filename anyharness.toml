@@ -1,0 +1,68 @@
+# Keys never go in this file. Set the environment variable named by api_key_env.
+# OLLAMA_HOST, if set, replaces providers.ollama.base_url (a trailing /v1 is added when missing).
+
+[run]
+provider = "ollama"
+model = "llama3.2"
+cheap_provider = "ollama"
+cheap_model = "llama3.2"
+max_steps = 8
+context_token_budget = 6000
+request_timeout = 120
+
+[skills]
+paths = ["skills"]
+
+[providers.ollama]
+kind = "openai"
+base_url = "http://127.0.0.1:11434/v1"
+model = "llama3.2"
+
+[providers.lmstudio]
+kind = "openai"
+base_url = "http://127.0.0.1:1234/v1"
+model = "local-model"
+
+[providers.llamacpp]
+kind = "openai"
+base_url = "http://127.0.0.1:8080/v1"
+model = "local"
+
+[providers.vllm]
+kind = "openai"
+base_url = "http://127.0.0.1:8000/v1"
+model = "local"
+
+[providers.openai]
+kind = "openai"
+base_url = "https://api.openai.com/v1"
+api_key_env = "OPENAI_API_KEY"
+model = "gpt-4o-mini"
+
+[providers.openrouter]
+kind = "openai"
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+model = "openai/gpt-4o-mini"
+
+[providers.groq]
+kind = "openai"
+base_url = "https://api.groq.com/openai/v1"
+api_key_env = "GROQ_API_KEY"
+model = "llama-3.3-70b-versatile"
+
+[providers.xai]
+kind = "openai"
+base_url = "https://api.x.ai/v1"
+api_key_env = "XAI_API_KEY"
+model = "grok-3"
+
+[providers.anthropic]
+kind = "anthropic"
+api_key_env = "ANTHROPIC_API_KEY"
+model = "claude-sonnet-4-5"
+
+[providers.gemini]
+kind = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-2.0-flash"

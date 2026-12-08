@@ -1,0 +1,169 @@
+[1;32mrojo[0m 7.4.4 serve default.project.json
+[36m[info][0m project name: coin_game
+[36m[info][0m listening on localhost:34872
+syncing DataModel
+syncing DataModel
+syncing DataModel
+syncing DataModel
+syncing DataModel
+syncing DataModel
+syncing DataModel
+syncing DataModel
+compiling src/server/Module00.luau
+compiling src/server/Module01.luau
+compiling src/server/Module02.luau
+compiling src/server/Module03.luau
+compiling src/server/Module04.luau
+compiling src/server/Module05.luau
+compiling src/server/Module06.luau
+compiling src/server/Module07.luau
+compiling src/server/Module08.luau
+compiling src/server/Module09.luau
+compiling src/server/Module10.luau
+compiling src/server/Module11.luau
+compiling src/server/Module12.luau
+compiling src/server/Module13.luau
+compiling src/server/Module14.luau
+compiling src/server/Module15.luau
+compiling src/server/Module16.luau
+compiling src/server/Module17.luau
+compiling src/server/Module18.luau
+compiling src/server/Module19.luau
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+waiting for file changes
+debug chunk 0000 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0001 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0002 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0003 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0004 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0005 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0006 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0007 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0008 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0009 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0010 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0011 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0012 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0013 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0014 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0015 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0016 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0017 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0018 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0019 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0020 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0021 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0022 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0023 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0024 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0025 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0026 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0027 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0028 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0029 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0030 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0031 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0032 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0033 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0034 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0035 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0036 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0037 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0038 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0039 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0040 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0041 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0042 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0043 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0044 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0045 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0046 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0047 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0048 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0049 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0050 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0051 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0052 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0053 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0054 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0055 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0056 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0057 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0058 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0059 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0060 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0061 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0062 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0063 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0064 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0065 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0066 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0067 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0068 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0069 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0070 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0071 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0072 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0073 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0074 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0075 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0076 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0077 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0078 noise noise noise noise noise noise noise noise noise noise noise noise 
+debug chunk 0079 noise noise noise noise noise noise noise noise noise noise noise noise 
+[31merror: src/server/Pickup.luau:12: attempt to index nil with 'Parent'[0m
+stack traceback:
+	src/server/Pickup.luau:12: in function 'collectCoin'
+	src/server/init.luau:4 in main chunk
+fatal: build aborted
+cleanup temp 00
+cleanup temp 01
+cleanup temp 02
+cleanup temp 03
+cleanup temp 04
+cleanup temp 05
+cleanup temp 06
+cleanup temp 07
+cleanup temp 08
+cleanup temp 09
+cleanup temp 10
+cleanup temp 11
+build failed, exit code 1

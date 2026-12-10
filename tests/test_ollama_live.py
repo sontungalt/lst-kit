@@ -53,6 +53,7 @@ model = {json.dumps(model)}
                     "lst_kit",
                     "run",
                     "Reply with the single word PONG. Do not call any tools.",
+                    "--text-tools",
                 ],
                 cwd=workspace,
                 stdin=subprocess.DEVNULL,
@@ -61,12 +62,10 @@ model = {json.dumps(model)}
                 timeout=180,
                 check=False,
             )
-            self.assertEqual(
-                result.returncode, 0,
-                f"{result.stdout}\n{result.stderr}\nCheck `ollama pull {model}` on {host}.",
-            )
+            cli_output = f"CLI stdout was {result.stdout!r}\nCLI stderr was {result.stderr!r}"
+            self.assertEqual(result.returncode, 0, f"{cli_output}\nCheck `ollama pull {model}` on {host}.")
             answer = result.stdout.partition("\nrun ")[0]
-            self.assertRegex(answer, r"(?i)\bpong\b")
+            self.assertRegex(answer, r"(?i)\bpong\b", cli_output)
 
             log = workspace / ".lst-kit" / "usage.jsonl"
             self.assertTrue(log.is_file(), f"Expected a usage log at {log}")

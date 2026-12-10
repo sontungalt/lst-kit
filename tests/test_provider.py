@@ -1,12 +1,18 @@
 import json
+import os
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stdout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from lst_kit.agent import Worker
 from lst_kit.approval import ApprovalGate
+from lst_kit.cli import main
+from lst_kit.config import INIT_TOML
 from lst_kit.provider import (
     OpenAICompatProvider,
     anthropic_payload,
@@ -259,6 +265,20 @@ class _NoStreamHandler(BaseHTTPRequestHandler):
 
 
 class LiveHttpTests(unittest.TestCase):
+    def test_cli_sends_native_tools_unless_text_tools_is_set(self):
+        server, thread = _start(_Handler)
+        self.addCleanup(_stop, server, thread)
+        host = f"http://127.0.0.1:{server.server_port}"
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, OLLAMA_HOST=host):
+            config = Path(tmp) / "lst-kit.toml"
+            config.write_text(INIT_TOML, encoding="utf-8")
+            args = ["run", "Say hi", "--workspace", tmp, "--config", str(config)]
+            with redirect_stdout(StringIO()):
+                self.assertEqual(main(args), 0)
+                self.assertTrue(server.payload["tools"])
+                self.assertEqual(main([*args, "--text-tools"]), 0)
+                self.assertNotIn("tools", server.payload)
+
     def test_retries_503_once(self):
         server, thread = _start(_RetryHandler)
         try:

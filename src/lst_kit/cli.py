@@ -31,6 +31,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--config")
     run.add_argument("--workspace", default=".")
     run.add_argument("--mock", action="store_true", help="answer without a model or a key")
+    run.add_argument("--text-tools", action="store_true", help="use TOOL/FINAL text for tool calls")
 
     skills = sub.add_parser("skills", help="list skill names and descriptions")
     skills.add_argument("--config")
@@ -131,6 +132,7 @@ def _run(args) -> int:
         context_budget=context_budget,
         stream=not args.mock,
         on_delta=None if args.mock else _delta,
+        native_tools=not args.text_tools,
         meter=meter,
         budget_usd=budget_usd,
         job=usage.run_id,

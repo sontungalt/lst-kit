@@ -2,15 +2,15 @@
 
 Date of the first pass: 2026-12-08. Scores are 1–10. The before column was written from the tree at `bcd9bf9` before any of the fixes below. The after column is filled only after those fixes and a fresh test run.
 
-| # | Area | Before | After | Round 3 | Biggest gap now |
-| --- | --- | --- | --- | --- | --- |
-| 1 | Any model, including local | 4 | 6 | 7 | Ollama itself was not executed. Gemini tool calls are built, not served over HTTP. |
-| 2 | Token cutting | 5 | 5 | 7 | The default cheap model is still the same `llama3.2`. |
-| 3 | Agent-to-agent control | 7 | 7 | 8 | Send, buy, and publish still do nothing after yes. The cap tests are still scripted. |
-| 4 | Game-dev usefulness | 6 | 6 | 6 | Skills still do not scaffold a Rojo project. |
-| 5 | First-run experience | 3 | 7 | 7 | Init does not install Ollama or pull a model. |
-| 6 | Code quality | 7 | 7 | 8 | The provider file is still the largest module. |
-| 7 | Tests and proof | 4 | 6 | 7 | Anthropic and Gemini are not called over the network. The orchestrator caps are still scripted. |
+| # | Area | Before | After | Round 3 | Round 4 | Biggest gap now |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Any model, including local | 4 | 6 | 7 | 8 | Native tool calls on Ollama need broader live coverage. |
+| 2 | Token cutting | 5 | 5 | 7 | 7 | The default cheap model is still the same `llama3.2`. |
+| 3 | Agent-to-agent control | 7 | 7 | 8 | 8 | Send, buy, and publish still do nothing after yes. The cap tests are still scripted. |
+| 4 | Game-dev usefulness | 6 | 6 | 6 | 6 | Skills still do not scaffold a Rojo project. |
+| 5 | First-run experience | 3 | 7 | 7 | 8 | Ollama setup and the model pull are manual. |
+| 6 | Code quality | 7 | 7 | 8 | 8 | The provider file is still the largest module. |
+| 7 | Tests and proof | 4 | 6 | 7 | 8 | Anthropic, Gemini, and orchestrator caps still rely on fixtures or scripted replies. |
 
 Areas 5, 1, and 7 were the three lowest and are the ones that changed. Areas 2, 3, 4, and 6 were left alone. The after column was scored on 2026-12-08 after the test run below.
 
@@ -139,3 +139,21 @@ The terminal tool runs `subprocess` with an argument list and `shell=False`. Out
 46 tests passed. Provider behavior in this round was checked against a local HTTP server: priced usage, native tool calls, the budget note on the second request, five retries whose waits were 0.5+1+2+4+8 = 15.5 seconds (6 POSTs, then the error), and a stream that died after `hi` (1 POST, `retry` is false). `[quiet]` used that same kind of server as the planner.
 
 Not on the network: Anthropic, Gemini, and the orchestrator cap tests. Not run: the `ollama` binary.
+
+## Round 4
+
+Scored on 2026-12-10. An editable install in a fresh Python 3.12.13 environment on macOS arm64 succeeded. The installed package declared zero runtime dependencies (`importlib.metadata.requires("lst-kit")` returned `None`).
+
+### 1. Any model, including local — 8
+
+The opt-in smoke test checks Ollama's `/api/version` endpoint and runs the installed CLI in a temporary workspace. It requires a one-word `PONG` reply and one usage record for the selected model with positive input and output token counts reported by Ollama. The CLI's `--text-tools` flag uses the worker's text protocol for models such as `llama3.2`. [Live smoke test](../tests/test_ollama_live.py)
+
+### 5. First-run experience — 8
+
+Running the README commands in a fresh workspace produced `PONG`. The CLI recorded 425 input tokens and 3 output tokens, and `lst-kit usage` showed one call at $0. The README also shows how to choose a smaller model and change the server URL. [Ollama setup](../README.md#ollama)
+
+### 7. Tests and proof — 8
+
+`python -m unittest discover -s tests -v` discovered 48 tests. All 47 default tests passed, and the opt-in Ollama test skipped. A loopback fixture checked both CLI modes by inspecting the HTTP requests. The default request included native tool definitions and the `--text-tools` request omitted them. The mock orchestrator example finished with `stop: done`.
+
+With `LST_KIT_LIVE_OLLAMA=1`, the standalone smoke test passed against Ollama 0.40.21 on localhost in 2.8 seconds. The default `llama3.2` model returned `PONG` and supplied both token counts. Live coverage in this round was limited to a single worker using the text protocol. [Reproduce the smoke test](../README.md#tests)

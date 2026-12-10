@@ -21,7 +21,7 @@ A live run streams tokens on stderr. The HTTP client can retry temporary connect
 
 ## Ollama
 
-Install Ollama and complete the lst-kit quickstart. Open the Ollama app or start the server with `ollama serve` in its own terminal. [Ollama download](https://ollama.com/download) · [lst-kit quickstart](#quickstart)
+Install Ollama and complete the lst-kit quickstart. Open the Ollama app or start the server with `ollama serve` in a separate terminal. [Ollama download](https://ollama.com/download) · [Ollama CLI reference](https://docs.ollama.com/cli) · [lst-kit quickstart](#quickstart)
 
 Run these commands from your lst-kit directory.
 
@@ -34,7 +34,7 @@ lst-kit usage
 
 The default config uses `llama3.2` at `http://127.0.0.1:11434/v1` with no API key. `lst-kit check` shows that configuration. The first request can take longer while Ollama loads the model. Look for `PONG` and token totals on stdout. The run writes `.lst-kit/usage.jsonl`, which `lst-kit usage` summarizes. After the model download, a local run works offline.
 
-`--text-tools` uses lst-kit's text tool protocol. It lets Llama 3.2 answer in text without its native tool prompt asking for a function call. [Llama 3.2 prompt template](https://ollama.com/library/llama3.2/blobs/966de95ca8a6)
+`--text-tools` uses lst-kit's text tool protocol. Use it with Llama 3.2, whose Ollama template asks for a function call when native tool definitions are present. [Llama 3.2 prompt template](https://ollama.com/library/llama3.2/blobs/966de95ca8a6)
 
 To use a smaller model, run `ollama pull llama3.2:1b` and set these keys in the corresponding sections of `lst-kit.toml`.
 
@@ -85,7 +85,7 @@ Make a folder with one `SKILL.md`. The frontmatter matches Claude Code and Codex
 ```markdown
 ---
 name: my-skill
-description: when the agent should load this
+description: When the agent should load this.
 ---
 
 # What to do
@@ -132,7 +132,7 @@ Every run appends `.lst-kit/usage.jsonl` and prints a total. `lst-kit usage` pri
 
 `budget_usd` in `[run]` is a soft cap. When the estimate reaches it, the agent is told once to ask before more work. The run is not stopped.
 
-Live providers are sent real tool definitions. A local model that rejects them, or answers in the `TOOL` / `FINAL` text, still works. The terminal tool runs an argument list, not a shell. `rm`, `git push`, `npm publish`, and `rojo upload` still wait for `yes`.
+By default, live providers receive native tool definitions. Use `lst-kit run --text-tools` to send only the text instructions for `TOOL` and `FINAL`. The terminal tool runs an argument list, not a shell. `rm`, `git push`, `npm publish`, and `rojo upload` still wait for `yes`.
 
 A `[quiet]` reply from the orchestrator posts nothing. Results and failures wake it; progress notes wait for that wake, and notes a few seconds apart share one.
 
@@ -145,13 +145,13 @@ python -m unittest discover -s tests -v
 python examples/orchestrator_ollama.py --mock
 ```
 
-The default suite skips the live Ollama smoke test. Start Ollama and pull `llama3.2` as shown above, then enable the test with this command.
+The default suite skips the live Ollama smoke test. Complete the quickstart install, start Ollama, and pull `llama3.2`, then enable the test from the repository root.
 
 ```bash
 LST_KIT_LIVE_OLLAMA=1 python -m unittest discover -s tests -p 'test_ollama_live.py' -v
 ```
 
-The test checks the Ollama version endpoint, runs the installed CLI with `--text-tools` in a temporary workspace, and verifies the reply and recorded token usage. Once enabled, an unavailable server or missing model fails the test. Set `LST_KIT_OLLAMA_MODEL=llama3.2:1b` to test the smaller model after pulling it, or use the tag of another installed local chat model. Set `OLLAMA_HOST` to target a different server URL.
+The test reads `/api/version`, runs the installed CLI with `--text-tools` in a temporary workspace, and checks for a one-word `PONG` reply and positive token counts reported by Ollama. The test fails if the model requests a tool, the server is unavailable, or the model is missing. Set `LST_KIT_OLLAMA_MODEL` to another installed chat model tag, such as `llama3.2:1b`. Set `OLLAMA_HOST` to the full server URL to test a different server.
 
 ## License
 

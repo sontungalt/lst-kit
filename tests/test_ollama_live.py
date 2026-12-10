@@ -12,6 +12,16 @@ from pathlib import Path
 from lst_kit.config import load_config
 
 
+# A model can emit a tool call even when the prompt asks for a single word.
+_SMOKE_CLI = """\
+import runpy
+from unittest.mock import patch
+
+with patch("lst_kit.agent.Toolbox.execute", side_effect=AssertionError("unexpected tool call in smoke test")):
+    runpy.run_module("lst_kit", run_name="__main__", alter_sys=True)
+"""
+
+
 @unittest.skipUnless(
     os.environ.get("LST_KIT_LIVE_OLLAMA") == "1",
     "set LST_KIT_LIVE_OLLAMA=1 to run against Ollama",
@@ -49,10 +59,12 @@ model = {json.dumps(model)}
             result = subprocess.run(
                 [
                     sys.executable,
-                    "-m",
-                    "lst_kit",
+                    "-c",
+                    _SMOKE_CLI,
                     "run",
                     "Reply with the single word PONG. Do not call any tools.",
+                    "--config",
+                    str(config),
                     "--text-tools",
                 ],
                 cwd=workspace,
@@ -64,8 +76,8 @@ model = {json.dumps(model)}
             )
             cli_output = f"CLI stdout was {result.stdout!r}\nCLI stderr was {result.stderr!r}"
             self.assertEqual(result.returncode, 0, f"{cli_output}\nCheck `ollama pull {model}` on {host}.")
-            answer = result.stdout.partition("\nrun ")[0]
-            self.assertRegex(answer, r"(?i)\bpong\b", cli_output)
+            answer = result.stdout.partition("\nrun ")[0].strip()
+            self.assertRegex(answer, r"(?i)^pong[.!]?$", cli_output)
 
             log = workspace / ".lst-kit" / "usage.jsonl"
             self.assertTrue(log.is_file(), f"Expected a usage log at {log}")
@@ -75,5 +87,10 @@ model = {json.dumps(model)}
             completion = completions[0]
             self.assertEqual(completion["provider"], "ollama")
             self.assertEqual(completion["model"], model)
+            self.assertFalse(completion["estimated"], completion)
             self.assertGreater(completion["input_tokens"], 0)
             self.assertGreater(completion["output_tokens"], 0)
+            print(
+                f"Ollama {version['version']} / {model} replied {answer!r} "
+                f"({completion['input_tokens']} input tokens, {completion['output_tokens']} output tokens)."
+            )

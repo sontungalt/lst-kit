@@ -28,6 +28,6 @@ Anything else implements `complete` and returns a `Completion`. Add one branch i
 
 ## Out of scope for v0.1
 
-Keep the program a CLI and a library. Skip a web UI, a vector store, MCP, streaming, and HTTP retries.
+Keep the program a CLI and a library. Skip a web UI, a vector store, and MCP.
 
 Prefer the standard library over a new dependency. Keep context trimming extractive, so a summary cannot spend a model call. `send`, `buy`, and `publish` stay recorded approvals. `rm`, `git push`, `npm publish`, and `rojo upload` stay behind the gate.

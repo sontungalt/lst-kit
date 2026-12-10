@@ -1,0 +1,37 @@
+name: Live Ollama verification
+
+on:
+  push:
+    branches: [codex/ollama-smoke]
+    paths:
+      - .github/workflows/verify-ollama.yml
+      - tests/test_ollama_live.py
+      - src/**
+      - pyproject.toml
+
+permissions:
+  contents: read
+
+jobs:
+  ollama:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      ollama:
+        image: ollama/ollama:latest
+        ports:
+          - 11434/tcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e .
+      - name: Run the smoke test with llama3.2
+        env:
+          OLLAMA_HOST: http://127.0.0.1:${{ job.services.ollama.ports[11434] }}
+          LST_KIT_LIVE_OLLAMA: "1"
+        run: |
+          curl --fail --silent --show-error --retry 30 --retry-connrefused --retry-delay 2 "$OLLAMA_HOST/api/version"
+          docker exec -e OLLAMA_HOST=http://127.0.0.1:11434 ${{ job.services.ollama.id }} ollama pull llama3.2
+          python -m unittest discover -s tests -p test_ollama_live.py -v

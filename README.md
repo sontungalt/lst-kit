@@ -28,11 +28,13 @@ Run these commands from your lst-kit directory.
 ```bash
 ollama pull llama3.2
 lst-kit check
-lst-kit run "Reply with the single word PONG. Do not call any tools."
+lst-kit run "Reply with the single word PONG. Do not call any tools." --text-tools
 lst-kit usage
 ```
 
 The default config uses `llama3.2` at `http://127.0.0.1:11434/v1` with no API key. `lst-kit check` shows that configuration. The first request can take longer while Ollama loads the model. Look for `PONG` and token totals on stdout. The run writes `.lst-kit/usage.jsonl`, which `lst-kit usage` summarizes. After the model download, a local run works offline.
+
+`--text-tools` uses lst-kit's text tool protocol. It lets Llama 3.2 answer in text without its native tool prompt asking for a function call. [Llama 3.2 prompt template](https://ollama.com/library/llama3.2/blobs/966de95ca8a6)
 
 To use a smaller model, run `ollama pull llama3.2:1b` and set these keys in the corresponding sections of `lst-kit.toml`.
 
@@ -149,7 +151,7 @@ The default suite skips the live Ollama smoke test. Start Ollama and pull `llama
 LST_KIT_LIVE_OLLAMA=1 python -m unittest discover -s tests -p 'test_ollama_live.py' -v
 ```
 
-The test checks the Ollama version endpoint, runs the installed CLI in a temporary workspace, and verifies the reply and recorded token usage. Once enabled, an unavailable server or missing model fails the test. Set `LST_KIT_OLLAMA_MODEL=llama3.2:1b` to test the smaller model after pulling it, or use the tag of another installed local chat model. Set `OLLAMA_HOST` to target a different server URL.
+The test checks the Ollama version endpoint, runs the installed CLI with `--text-tools` in a temporary workspace, and verifies the reply and recorded token usage. Once enabled, an unavailable server or missing model fails the test. Set `LST_KIT_OLLAMA_MODEL=llama3.2:1b` to test the smaller model after pulling it, or use the tag of another installed local chat model. Set `OLLAMA_HOST` to target a different server URL.
 
 ## License
 

@@ -10,7 +10,7 @@ python -m unittest discover -s tests -v
 python examples/orchestrator_ollama.py --mock
 ```
 
-Use `MockProvider` in tests. Do not add a test that needs an API key or a running Ollama.
+Use `MockProvider` or a local HTTP fixture for tests in the default suite. The [live Ollama smoke test](README.md#tests) runs only when enabled explicitly. It needs a running Ollama server and a model already pulled.
 
 ## Skills
 

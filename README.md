@@ -4,7 +4,7 @@ lst-kit: an open-source AI harness for any model, including local LLMs.
 
 Skills load when they are needed, tool output is shortened before the model reads it, and an orchestrator can hand a task to named workers.
 
-It is written in Python. The command is `lst-kit`. Code imports it as `lst_kit`, because a Python module name cannot contain a hyphen. Python 3.11 already includes TOML, JSON, HTTP, and `unittest`, so a checkout runs after one `pip install` with nothing else to compile. The same source runs offline against Ollama.
+lst-kit requires Python 3.11 or newer and has zero third-party runtime dependencies. Run it as `lst-kit` or import it as `lst_kit`.
 
 ## Quickstart
 
@@ -17,29 +17,56 @@ lst-kit run "Summarize what a Rojo project is" --mock
 
 `lst-kit init` writes `lst-kit.toml` when you do not already have one, creates `skills/`, and says whether anything is listening on the Ollama URL. It does not overwrite a config you already edited. `lst-kit skills` prints names and descriptions. The body of a skill stays out of the prompt until the agent calls `load_skill`.
 
-A live run streams tokens on stderr and tries a dropped connection once. `lst-kit run --mock` skips the server. The two-worker example is `python examples/orchestrator_ollama.py --mock`.
+A live run streams tokens on stderr. The HTTP client can retry temporary connection errors before a response starts. `lst-kit run --mock` skips the server. The two-worker example is `python examples/orchestrator_ollama.py --mock`.
 
 ## Ollama
 
-The example runs one orchestrator and two workers, `designer` and `scripter`. The model is **llama3.2**.
+Install Ollama and complete the lst-kit quickstart. Open the Ollama app or start the server with `ollama serve` in its own terminal. [Ollama download](https://ollama.com/download) · [lst-kit quickstart](#quickstart)
+
+Run these commands from your lst-kit directory.
 
 ```bash
 ollama pull llama3.2
-ollama serve
+lst-kit check
+lst-kit run "Reply with the single word PONG. Do not call any tools."
+lst-kit usage
+```
+
+The default config uses `llama3.2` at `http://127.0.0.1:11434/v1` with no API key. `lst-kit check` shows that configuration. The first request can take longer while Ollama loads the model. Look for `PONG` and token totals on stdout. The run writes `.lst-kit/usage.jsonl`, which `lst-kit usage` summarizes. After the model download, a local run works offline.
+
+To use a smaller model, run `ollama pull llama3.2:1b` and set these keys in the corresponding sections of `lst-kit.toml`.
+
+```toml
+[run]
+model = "llama3.2:1b"
+cheap_model = "llama3.2:1b"
+
+[providers.ollama]
+model = "llama3.2:1b"
+```
+
+Keep the other keys in those sections. Use `ollama ls` to check the installed model tag. If the model is missing, pull the exact tag selected in `lst-kit.toml`.
+
+If Ollama listens on a different address, set `OLLAMA_HOST` in the terminal where you run lst-kit. For example, `export OLLAMA_HOST=http://127.0.0.1:11435` changes the server for `lst-kit check` and `lst-kit run`. lst-kit adds `/v1` when needed. If a run reports a refused connection, check that Ollama is running at the address shown by `lst-kit check`.
+
+### Two-worker example
+
+The example runs an orchestrator and two workers, `designer` and `scripter`, against the running Ollama server.
+
+```bash
 python examples/orchestrator_ollama.py
 ```
 
-`ollama serve` is only needed when the server is not already running. The client uses `http://127.0.0.1:11434/v1`. Set `OLLAMA_HOST` if it listens somewhere else. If init says nothing is listening, start Ollama before a live run.
-
-Each worker can use its own model. Both default to `llama3.2`:
+All three roles default to `llama3.2`. Pull each model before using it in the example. Each role can use a different model.
 
 ```bash
+ollama pull qwen2.5-coder:1.5b
 DESIGNER_MODEL=llama3.2 SCRIPTER_MODEL=qwen2.5-coder:1.5b python examples/orchestrator_ollama.py
 ```
 
-`PLANNER_MODEL` is the orchestrator, and it defaults to `llama3.2` too.
+Set `PLANNER_MODEL` to choose the orchestrator's model.
 
-A small model sometimes ignores the handoff format. The run then ends with the prose it wrote. `--mock` is the deterministic path. It uses the same orchestrator with scripted replies, and it is what the tests run.
+A small model sometimes ignores the handoff format. The run then ends with the prose it wrote. Use `--mock` for scripted replies from the same orchestrator.
 
 ## Config
 
@@ -56,7 +83,7 @@ Make a folder with one `SKILL.md`. The frontmatter matches Claude Code and Codex
 ```markdown
 ---
 name: my-skill
-description: When the agent should load this.
+description: when the agent should load this
 ---
 
 # What to do
@@ -115,6 +142,14 @@ The cost split, stable prompt prefix, soft budget, single retry policy, tool-err
 python -m unittest discover -s tests -v
 python examples/orchestrator_ollama.py --mock
 ```
+
+The default suite skips the live Ollama smoke test. Start Ollama and pull `llama3.2` as shown above, then enable the test with this command.
+
+```bash
+LST_KIT_LIVE_OLLAMA=1 python -m unittest discover -s tests -p 'test_ollama_live.py' -v
+```
+
+The test checks the Ollama version endpoint, runs the installed CLI in a temporary workspace, and verifies the reply and recorded token usage. Once enabled, an unavailable server or missing model fails the test. Set `LST_KIT_OLLAMA_MODEL=llama3.2:1b` to test the smaller model after pulling it, or use the tag of another installed local chat model. Set `OLLAMA_HOST` to target a different server URL.
 
 ## License
 

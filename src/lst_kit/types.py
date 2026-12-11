@@ -11,6 +11,12 @@ class HarnessError(Exception):
         self.retry = retry
 
 
+class ProviderHTTPError(HarnessError):
+    def __init__(self, message: str, *, status: int, retry: bool = False):
+        super().__init__(message, retry=retry)
+        self.status = status
+
+
 @dataclass
 class Message:
     role: str
@@ -18,6 +24,7 @@ class Message:
     name: str = ""
     tool_call_id: str = ""
     tool_calls: tuple = ()
+    response_items: tuple[dict, ...] = ()
 
 
 @dataclass
@@ -36,3 +43,4 @@ class Completion:
     model: str
     provider: str
     tool_calls: tuple = ()
+    response_items: tuple[dict, ...] = ()

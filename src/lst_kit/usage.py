@@ -4,16 +4,22 @@ import json
 import time
 import uuid
 from pathlib import Path
+from threading import Lock
 
 from lst_kit.compress import Compressed
+from lst_kit.credentials import CredentialFilter
 from lst_kit.types import Completion
 
 
 class UsageLog:
-    def __init__(self, path: Path | None, run_id: str | None = None):
+    def __init__(
+        self, path: Path | None, run_id: str | None = None, *, credentials: CredentialFilter | None = None,
+    ):
         self.path = path
         self.run_id = run_id or uuid.uuid4().hex[:12]
         self.events: list[dict] = []
+        self._lock = Lock()
+        self.credentials = credentials or CredentialFilter()
 
     def record_completion(self, agent: str, completion: Completion, route: str) -> None:
         self._add(
@@ -89,14 +95,14 @@ class UsageLog:
         return "\n".join(lines)
 
     def _add(self, event: dict) -> None:
-        row = {
+        row = self.credentials.data({
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             "run_id": self.run_id,
             **event,
-        }
-        self.events.append(row)
-        if self.path is None:
-            return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with self.path.open("a", encoding="utf-8") as handle:
-            handle.write(json.dumps(row) + "\n")
+        })
+        with self._lock:
+            self.events.append(row)
+            if self.path is not None:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                with self.path.open("a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(row) + "\n")

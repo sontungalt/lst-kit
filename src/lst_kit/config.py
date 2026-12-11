@@ -2,11 +2,14 @@
 
 import os
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
+from lst_kit.codex_provider import CodexProvider
+from lst_kit.credentials import CredentialFilter
 from lst_kit.provider import AnthropicProvider, GeminiProvider, OpenAICompatProvider, Provider
 from lst_kit.types import HarnessError
+from lst_kit.verification import VerificationSpec, load_verification
 
 INIT_TOML = """\
 # Written by `lst-kit init`. Put API keys in the environment, not here.
@@ -25,6 +28,10 @@ paths = ["skills"]
 kind = "openai"
 base_url = "http://127.0.0.1:11434/v1"
 model = "llama3.2"
+
+[providers.codex]
+kind = "codex"
+model = "default"
 """
 
 
@@ -35,6 +42,10 @@ class ProviderSpec:
     model: str
     base_url: str = ""
     api_key_env: str = ""
+
+    @property
+    def key_env(self) -> str:
+        return self.api_key_env or {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}.get(self.kind, "")
 
 
 @dataclass(frozen=True)
@@ -50,6 +61,11 @@ class Config:
     timeout: float = 120
     budget_usd: float | None = None
     path: Path | None = None
+    implicit_ollama: bool = False
+    verification: VerificationSpec | None = None
+
+    def credential_filter(self) -> CredentialFilter:
+        return CredentialFilter(names=(spec.key_env for spec in self.providers.values()))
 
 
 def default_config() -> Config:
@@ -57,14 +73,14 @@ def default_config() -> Config:
         name="ollama",
         kind="openai",
         model="llama3.2",
-        base_url="http://127.0.0.1:11434/v1",
+        base_url=_ollama_base("http://127.0.0.1:11434/v1"),
     )
     return Config(
         provider="ollama",
         model="llama3.2",
         cheap_provider="ollama",
         cheap_model="llama3.2",
-        providers={"ollama": ollama},
+        providers={"ollama": ollama, "codex": ProviderSpec("codex", "codex", "default")},
         skill_paths=(),
     )
 
@@ -94,8 +110,10 @@ def load_config(path: Path | None = None) -> Config:
         name: _provider_spec(name, spec or {})
         for name, spec in (data.get("providers") or {}).items()
     }
-    if "ollama" not in providers:
+    implicit_ollama = "ollama" not in providers
+    if implicit_ollama:
         providers["ollama"] = default_config().providers["ollama"]
+    providers.setdefault("codex", ProviderSpec("codex", "codex", "default"))
     provider_name = str(run.get("provider") or "ollama")
     cheap_name = str(run.get("cheap_provider") or provider_name)
     if provider_name not in providers:
@@ -116,11 +134,25 @@ def load_config(path: Path | None = None) -> Config:
         timeout=float(run.get("request_timeout") or 120),
         budget_usd=None if run.get("budget_usd") is None else float(run.get("budget_usd")),
         path=file,
+        implicit_ollama=implicit_ollama,
+        verification=load_verification(data.get("verification")),
     )
 
 
+def select_provider(config: Config, name: str | None) -> Config:
+    if name is None:
+        return config
+    if name not in config.providers:
+        raise HarnessError(f"provider {name!r} is not defined")
+    model = config.model if name == config.provider else config.providers[name].model
+    return replace(config, provider=name, model=model, cheap_provider=name, cheap_model=model)
+
+
 def build_provider(spec: ProviderSpec, *, timeout: float) -> Provider:
-    key = os.environ.get(spec.api_key_env, "").strip() if spec.api_key_env else ""
+    if spec.kind == "codex":
+        return CodexProvider(spec.name, timeout=timeout)
+    key_env = spec.key_env
+    key = os.environ.get(key_env, "").strip() if key_env else ""
     api_key = key or None
     if spec.kind == "openai":
         if not spec.base_url:
@@ -129,21 +161,21 @@ def build_provider(spec: ProviderSpec, *, timeout: float) -> Provider:
             spec.name,
             spec.base_url,
             api_key=api_key,
-            api_key_env=spec.api_key_env,
+            api_key_env=key_env,
             timeout=timeout,
         )
     if spec.kind == "anthropic":
         return AnthropicProvider(
             spec.name,
             api_key=api_key,
-            api_key_env=spec.api_key_env or "ANTHROPIC_API_KEY",
+            api_key_env=key_env,
             timeout=timeout,
         )
     if spec.kind == "gemini":
         return GeminiProvider(
             spec.name,
             api_key=api_key,
-            api_key_env=spec.api_key_env or "GEMINI_API_KEY",
+            api_key_env=key_env,
             timeout=timeout,
         )
     raise HarnessError(f"unknown provider kind {spec.kind!r} on {spec.name}")
@@ -151,15 +183,17 @@ def build_provider(spec: ProviderSpec, *, timeout: float) -> Provider:
 
 def _provider_spec(name: str, spec: dict) -> ProviderSpec:
     kind = str(spec.get("kind") or "")
-    if kind not in {"openai", "anthropic", "gemini"}:
-        raise HarnessError(f"provider {name} kind must be openai, anthropic, or gemini")
+    if kind not in {"openai", "anthropic", "gemini", "codex"}:
+        raise HarnessError(f"provider {name} kind must be openai, anthropic, gemini, or codex")
     base_url = str(spec.get("base_url") or "")
-    if name == "ollama":
+    if kind == "codex" and (base_url or spec.get("api_key_env")):
+        raise HarnessError(f"provider {name} uses Codex CLI authentication. Remove base_url and api_key_env.")
+    if name == "ollama" and kind == "openai":
         base_url = _ollama_base(base_url)
     return ProviderSpec(
         name=name,
         kind=kind,
-        model=str(spec.get("model") or ""),
+        model=str(spec.get("model") or ("default" if kind == "codex" else "")),
         base_url=base_url,
         api_key_env=str(spec.get("api_key_env") or ""),
     )
@@ -169,6 +203,8 @@ def _ollama_base(base_url: str) -> str:
     host = os.environ.get("OLLAMA_HOST", "").strip().rstrip("/")
     if not host:
         return base_url
+    if "://" not in host:
+        host = "http://" + host
     if host.endswith("/v1"):
         return host
     return host + "/v1"

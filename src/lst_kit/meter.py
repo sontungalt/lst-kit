@@ -9,6 +9,7 @@ costs 0. Figures are estimates, not a bill.
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 
 
 @dataclass(frozen=True)
@@ -119,19 +120,22 @@ class Meter:
     prices: dict[str, Price]
     jobs: dict[str, dict] = field(default_factory=dict)
 
+    def __post_init__(self) -> None:
+        self._lock = Lock()
+
     def add(self, *, job: str, agent: str, role: str, model: str, usage) -> Cost:
         cost = cost_of(model, usage, self.prices)
-        record = self.jobs.setdefault(job, {"all": _Bucket(), "agent": {}, "role": {}})
-        record["all"].add(cost)
-        record["agent"].setdefault(agent, _Bucket()).add(cost)
-        record["role"].setdefault(role, _Bucket()).add(cost)
+        with self._lock:
+            record = self.jobs.setdefault(job, {"all": _Bucket(), "agent": {}, "role": {}})
+            record["all"].add(cost)
+            record["agent"].setdefault(agent, _Bucket()).add(cost)
+            record["role"].setdefault(role, _Bucket()).add(cost)
         return cost
 
     def spent(self, job: str) -> float:
-        record = self.jobs.get(job)
-        if record is None:
-            return 0.0
-        return record["all"].usd
+        with self._lock:
+            record = self.jobs.get(job)
+            return record["all"].usd if record else 0.0
 
     def render(self, job: str | None = None) -> str:
         names = [job] if job else list(self.jobs)

@@ -1,6 +1,7 @@
 """Shrink tool output and old turns before they go back to the model."""
 
 import re
+from dataclasses import replace
 
 from lst_kit.types import Message
 
@@ -68,12 +69,22 @@ def trim_messages(messages: list[Message], budget_tokens: int, *, tail: int = 4)
     if len(rest) <= tail + 1:
         return _fit(system + rest, budget_tokens)
 
-    middle = rest[1:-tail]
+    start = _tool_turn_start(rest, len(rest) - tail) if tail > 0 else 1
+    if start <= 1:
+        return _fit(system + rest, budget_tokens)
+    middle = rest[1:start]
     notes = [_one_line(message) for message in middle[:30]]
     if len(middle) > 30:
         notes.append(f"- ... {len(middle) - 30} more messages")
     summary = Message("user", "[earlier context summarized]\n" + "\n".join(notes))
-    return _fit(system + rest[:1] + [summary] + rest[-tail:], budget_tokens)
+    return _fit(system + rest[:1] + [summary] + rest[start:], budget_tokens)
+
+
+def _tool_turn_start(messages: list[Message], index: int) -> int:
+    # Keep the calling assistant turn with its native tool results.
+    while index > 0 and messages[index].tool_call_id:
+        index -= 1
+    return index
 
 
 def _dedupe(lines: list[str]) -> list[str]:
@@ -126,8 +137,8 @@ def _fit(messages: list[Message], budget_tokens: int) -> list[Message]:
         return messages
     shrunk = []
     for message in messages:
-        if message.role != "system" and len(message.content) > 500:
-            shrunk.append(Message(message.role, message.content[:500] + "\n[truncated]", message.name))
+        if message.role != "system" and not message.response_items and len(message.content) > 500:
+            shrunk.append(replace(message, content=message.content[:500] + "\n[truncated]"))
         else:
             shrunk.append(message)
     if estimate_tokens(shrunk) <= budget_tokens:
@@ -136,5 +147,8 @@ def _fit(messages: list[Message], budget_tokens: int) -> list[Message]:
     rest = [message for message in shrunk if message.role != "system"]
     if len(rest) <= 2:
         return system + rest
+    start = _tool_turn_start(rest, len(rest) - 1)
+    if start <= 1:
+        return system + rest
     note = Message("user", "[earlier context summarized]\nkept the latest turn")
-    return system + [rest[0], note, rest[-1]]
+    return system + [rest[0], note] + rest[start:]

@@ -1,5 +1,6 @@
-"""One complete() method. Adapters speak HTTP. The mock speaks a list of replies."""
+"""Shared provider interface, HTTP adapters, and the scripted provider."""
 
+import ipaddress
 import json
 import time
 import urllib.error
@@ -8,8 +9,15 @@ import urllib.request
 from collections.abc import Callable
 from typing import Protocol
 
+from lst_kit.credentials import CredentialFilter
+from lst_kit.responses import (
+    completion_from_responses,
+    consume_responses_sse,
+    registered_models,
+    responses_payload,
+)
 from lst_kit.retry import MAX_RETRIES, retry_delay, retry_status
-from lst_kit.types import Completion, HarnessError, Message, Usage
+from lst_kit.types import Completion, HarnessError, Message, ProviderHTTPError, Usage
 
 
 class Provider(Protocol):
@@ -33,14 +41,36 @@ class Provider(Protocol):
 
 # Anthropic rejects cache_control on a short prefix. 4000 chars is about 1000 tokens.
 _CACHE_MIN_CHARS = 4000
-_ANTHROPIC_URL = "https://api.anthropic.com/v1/messages"
-_GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+ANTHROPIC_API_BASE = "https://api.anthropic.com/v1"
+GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta"
+_KEY_HEADERS = {"authorization", "x-api-key", "x-goog-api-key"}
 
 
-def post_json(url: str, payload: dict, headers: dict, timeout: float) -> dict:
-    with _open(url, payload, headers, timeout) as response:
+def api_headers(kind: str, key: str | None) -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    if kind == "anthropic":
+        headers["anthropic-version"] = "2023-06-01"
+        if key:
+            headers["x-api-key"] = key
+    elif kind == "gemini" and key:
+        headers["x-goog-api-key"] = key
+    elif kind == "openai" and key:
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
+
+
+def post_json(
+    url: str, payload: dict, headers: dict, timeout: float, *, provider: str = "", api_key_env: str = ""
+) -> dict:
+    with _open(url, payload, headers, timeout, provider=provider, api_key_env=api_key_env) as response:
         raw = response.read().decode()
-    return _decode_json(url, raw)
+    return _request_credentials(headers, api_key_env).data(_decode_json(url, raw))
+
+
+def get_json(url: str, headers: dict, timeout: float, *, provider: str, api_key_env: str) -> dict:
+    """Fetch provider metadata once, so a failed diagnostic does not retry."""
+    with _open(url, None, headers, timeout, provider=provider, api_key_env=api_key_env, max_retries=0) as response:
+        return _request_credentials(headers, api_key_env).data(_decode_json(url, response.read().decode()))
 
 
 def probe_base(base_url: str, timeout: float = 2.0) -> str:
@@ -70,39 +100,77 @@ def explain_url_error(url: str, exc: urllib.error.URLError) -> HarnessError:
         if ":11434" in host:
             hint = " Start Ollama with `ollama serve`, then `ollama pull llama3.2`."
         return HarnessError(f"nothing is listening at {host}.{hint} Or run `lst-kit run --mock`.", retry=True)
-    return HarnessError(f"could not reach {host}: {reason}", retry=True)
+    return HarnessError(CredentialFilter().text(f"could not reach {host}: {reason}"), retry=True)
 
 
 def _open(
     url: str,
-    payload: dict,
+    payload: dict | None,
     headers: dict,
     timeout: float,
     *,
+    provider: str = "",
+    api_key_env: str = "",
     max_retries: int = MAX_RETRIES,
     sleep=time.sleep,
     rng=None,
 ):
-    """POST, then up to `max_retries` more tries. A body that already started is not replayed here."""
-    body = json.dumps(payload).encode()
+    """Open a JSON request with retries before the response body starts."""
+    credentials = _request_credentials(headers, api_key_env)
+    _check_url(url, headers, credentials)
+    body = json.dumps(credentials.data(payload)).encode() if payload is not None else None
     last = HarnessError(f"could not reach {_public_url(url)}", retry=False)
     retries = 0
     while True:
-        request = urllib.request.Request(url, data=body, headers=headers, method="POST")
+        request = urllib.request.Request(url, data=body)
+        for name, value in headers.items():
+            if name.lower() in _KEY_HEADERS:
+                request.add_unredirected_header(name, value)
+            else:
+                request.add_header(name, value)
         try:
             return urllib.request.urlopen(request, timeout=timeout)
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode(errors="replace")[:800]
-            last = HarnessError(
-                f"{_public_url(url)} returned {exc.code}: {detail}",
-                retry=retry_status(exc.code),
-            )
+            with exc:
+                if exc.code in {401, 403}:
+                    credential = api_key_env or "Authentication"
+                    message = f"{credential} was rejected by {provider or _public_url(url)}"
+                else:
+                    raw = exc.read(16_385)
+                    detail = credentials.text(raw.decode(errors="replace"))[:800] if len(raw) <= 16_384 else ""
+                    message = f"{_public_url(url)} returned {exc.code}"
+                    if detail:
+                        message = f"{message}: {detail}"
+            last = ProviderHTTPError(credentials.text(message), status=exc.code, retry=retry_status(exc.code))
         except urllib.error.URLError as exc:
-            last = explain_url_error(url, exc)
+            problem = explain_url_error(url, exc)
+            last = HarnessError(credentials.text(str(problem)), retry=problem.retry)
         if not last.retry or retries >= max_retries:
             raise last
         retries += 1
         sleep(retry_delay(retries, rng))
+
+
+def _request_credentials(headers: dict[str, str], key_env: str) -> CredentialFilter:
+    values = [value.removeprefix("Bearer ") for name, value in headers.items() if name.lower() in _KEY_HEADERS]
+    return CredentialFilter(names=(key_env,), values=values)
+
+
+def _check_url(url: str, headers: dict[str, str], credentials: CredentialFilter) -> None:
+    endpoint = urllib.parse.urlsplit(url)
+    query = urllib.parse.parse_qsl(endpoint.query, keep_blank_values=True)
+    query_contains_credentials = any(credentials.data({name: value}) != {name: value} for name, value in query)
+    if endpoint.username is not None or query_contains_credentials:
+        raise HarnessError("Provider URLs must keep credentials in the configured API key header")
+    if not any(name.lower() in _KEY_HEADERS for name in headers) or endpoint.scheme == "https":
+        return
+    host = endpoint.hostname or ""
+    try:
+        loopback = ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        loopback = host.rstrip(".") == "localhost"
+    if endpoint.scheme != "http" or not loopback:
+        raise HarnessError("Authenticated provider requests require HTTPS outside loopback")
 
 
 def openai_payload(
@@ -277,7 +345,7 @@ def completion_from_gemini(data: dict, *, model: str, provider: str) -> Completi
 
 
 class OpenAICompatProvider:
-    """Chat completions. Covers Ollama, LM Studio, llama.cpp, vLLM, OpenRouter, Groq, xAI, OpenAI."""
+    """Chat Completions for compatible servers, with a Responses fallback for OpenAI."""
 
     def __init__(
         self,
@@ -314,44 +382,46 @@ class OpenAICompatProvider:
     ) -> Completion:
         del cache_prefix  # These servers cache a stable prefix on their own.
         self._require_key()
-        headers = {"Content-Type": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = f"Bearer {self.api_key}"
-        url = self.base_url + "/chat/completions"
-        payload = openai_payload(
-            messages, model=model, temperature=temperature, max_tokens=max_tokens, tools=tools
-        )
+        headers = api_headers("openai", self.api_key)
+        credentials = _request_credentials(headers, self.api_key_env)
+        is_openai = self.name == "openai" or urllib.parse.urlsplit(self.base_url).hostname == "api.openai.com"
+        use_responses = is_openai and model not in registered_models()
+        if use_responses:
+            url = self.base_url + "/responses"
+            payload = responses_payload(messages, model=model, max_tokens=max_tokens, tools=tools)
+        else:
+            url = self.base_url + "/chat/completions"
+            payload = openai_payload(
+                messages, model=model, temperature=temperature, max_tokens=max_tokens, tools=tools
+            )
         if stream:
             payload["stream"] = True
-            payload["stream_options"] = {"include_usage": True}
+            if not use_responses:
+                payload["stream_options"] = {"include_usage": True}
         try:
             response = self._open_chat(url, payload, headers)
-        except HarnessError as exc:
-            if not stream or "returned 400" not in str(exc):
+        except ProviderHTTPError as exc:
+            if not stream or exc.status != 400:
                 raise
             payload.pop("stream", None)
             payload.pop("stream_options", None)
             response = self._open_chat(url, payload, headers)
             stream = False
-        with response:
-            if not stream:
-                completion = completion_from_openai(
-                    _decode_json(url, response.read().decode()),
-                    model=model,
-                    provider=self.name,
-                )
-            else:
+        deltas = []
+        try:
+            with response:
                 completion = _read_openai_body(
-                    response,
-                    url=url,
-                    model=model,
-                    provider=self.name,
-                    on_delta=on_delta,
+                    response, url=url, model=model, provider=self.name,
+                    stream=stream, on_delta=deltas.append if on_delta else None, use_responses=use_responses,
                 )
+        except HarnessError as exc:
+            raise HarnessError(credentials.text(str(exc)), retry=exc.retry) from None
         if completion.usage.estimated:
             prompt = "\n".join(message.content for message in messages)
             completion.usage.input_tokens = max(1, len(prompt) // 4)
-        return completion
+        if on_delta and deltas:
+            credentials.emit(deltas, on_delta)
+        return credentials.completion(completion)
 
     def _open_chat(self, url: str, payload: dict, headers: dict):
         try:
@@ -360,12 +430,17 @@ class OpenAICompatProvider:
                 payload,
                 headers,
                 self.timeout,
+                provider=self.name,
+                api_key_env=self.api_key_env,
                 max_retries=self.max_retries,
                 sleep=self.sleep,
                 rng=self.rng,
             )
         except HarnessError as exc:
-            raise self._hint(exc) from exc
+            hinted = self._hint(exc)
+            if hinted is exc:
+                raise
+            raise hinted from exc
 
     def _hint(self, exc: HarnessError) -> HarnessError:
         if self.name != "ollama" or "ollama serve" in str(exc):
@@ -412,12 +487,10 @@ class AnthropicProvider:
             cache_prefix=cache_prefix,
             tools=tools,
         )
-        headers = {
-            "content-type": "application/json",
-            "x-api-key": self.api_key,
-            "anthropic-version": "2023-06-01",
-        }
-        data = post_json(_ANTHROPIC_URL, payload, headers, self.timeout)
+        data = post_json(
+            ANTHROPIC_API_BASE + "/messages", payload, api_headers("anthropic", self.api_key), self.timeout,
+            provider=self.name, api_key_env=self.api_key_env,
+        )
         return completion_from_anthropic(data, model=model, provider=self.name)
 
 
@@ -444,10 +517,12 @@ class GeminiProvider:
         if not self.api_key:
             raise HarnessError(f"{self.name} needs {self.api_key_env} in the environment")
         payload = gemini_payload(messages, temperature=temperature, max_tokens=max_tokens, tools=tools)
-        safe_model = urllib.parse.quote(model, safe="")
-        url = _GEMINI_URL.format(model=safe_model)
-        url = url + "?key=" + urllib.parse.quote(self.api_key, safe="")
-        data = post_json(url, payload, {"Content-Type": "application/json"}, self.timeout)
+        safe_model = urllib.parse.quote(model.removeprefix("models/"), safe="")
+        url = f"{GEMINI_API_BASE}/models/{safe_model}:generateContent"
+        data = post_json(
+            url, payload, api_headers("gemini", self.api_key), self.timeout,
+            provider=self.name, api_key_env=self.api_key_env,
+        )
         return completion_from_gemini(data, model=model, provider=self.name)
 
 
@@ -483,6 +558,7 @@ class MockProvider:
                 input_tokens=max(1, len(prompt) // 4),
                 output_tokens=max(1, len(text) // 4),
                 cached_tokens=0,
+                estimated=True,
             ),
         )
 
@@ -497,15 +573,19 @@ def _decode_json(url: str, raw: str) -> dict:
     return data
 
 
-def _read_openai_body(response, *, url: str, model: str, provider: str, on_delta) -> Completion:
+def _read_openai_body(
+    response, *, url: str, model: str, provider: str, stream: bool, on_delta, use_responses: bool
+) -> Completion:
+    parse_json = completion_from_responses if use_responses else completion_from_openai
+    consume_sse = consume_responses_sse if use_responses else _consume_sse
     ctype = (response.headers.get("Content-Type") or "").lower()
-    if "text/event-stream" in ctype:
+    if stream and "text/event-stream" in ctype:
         lines = (raw.decode(errors="replace") for raw in response)
-        return _consume_sse(lines, model=model, provider=provider, on_delta=on_delta)
+        return consume_sse(lines, model=model, provider=provider, on_delta=on_delta)
     raw = response.read().decode()
-    if raw.lstrip().startswith("data:"):
-        return _consume_sse(raw.splitlines(), model=model, provider=provider, on_delta=on_delta)
-    return completion_from_openai(_decode_json(url, raw), model=model, provider=provider)
+    if stream and raw.lstrip().startswith("data:"):
+        return consume_sse(raw.splitlines(), model=model, provider=provider, on_delta=on_delta)
+    return parse_json(_decode_json(url, raw), model=model, provider=provider)
 
 
 def _consume_sse(lines, *, model: str, provider: str, on_delta) -> Completion:
@@ -554,7 +634,7 @@ def _consume_sse(lines, *, model: str, provider: str, on_delta) -> Completion:
 
 def _public_url(url: str) -> str:
     parts = urllib.parse.urlsplit(url)
-    return urllib.parse.urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    return urllib.parse.urlunsplit((parts.scheme, parts.netloc.rsplit("@", 1)[-1], parts.path, "", ""))
 
 
 def _text_content(content) -> str:

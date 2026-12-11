@@ -2,10 +2,11 @@
 
 The split follows langchain-ai/design-agent (Apache-2.0): results, failures,
 and approvals are NOW; progress notes are NEXT and ride along with the next
-wake. NOW events that land within a few seconds share one wake-up. A `[quiet]`
-reply posts nothing. This file is not their code.
+wake. NOW events that land within a few seconds share one wake-up. Urgent
+notices each get an immediate wake. A `[quiet]` reply posts nothing.
 """
 
+from collections import deque
 from dataclasses import dataclass
 
 COALESCE_SECONDS = 5.0
@@ -24,6 +25,7 @@ class Notice:
     kind: str
     body: str
     at: float
+    urgent: bool = False
 
 
 class Attention:
@@ -31,26 +33,39 @@ class Attention:
         self.coalesce_seconds = coalesce_seconds
         self.now: list[Notice] = []
         self.held: list[Notice] = []
-        self.wake_at: float | None = None
+        self._urgent: deque[Notice] = deque()
+        self._batch_at: float | None = None
 
-    def add(self, kind: str, body: str, at: float) -> None:
+    @property
+    def wake_at(self) -> float | None:
+        if not self._urgent:
+            return self._batch_at
+        urgent_at = self._urgent[0].at
+        return urgent_at if self._batch_at is None else min(urgent_at, self._batch_at)
+
+    def add(self, kind: str, body: str, at: float, *, urgent: bool = False) -> None:
+        """Queue a notice at its arrival time. Urgent notices bypass NOW and NEXT."""
         if is_quiet(body):
             return
-        notice = Notice(kind, body, at)
-        if kind in _NOW:
+        notice = Notice(kind, body, at, urgent)
+        if urgent:
+            self._urgent.append(notice)
+        elif kind in _NOW:
             self.now.append(notice)
-            if self.wake_at is None:
-                self.wake_at = at + self.coalesce_seconds
+            if self._batch_at is None:
+                self._batch_at = at + self.coalesce_seconds
         else:
             self.held.append(notice)
 
     def due(self, at: float) -> list[Notice] | None:
-        if self.wake_at is None or at < self.wake_at:
+        if self._urgent and self._urgent[0].at <= at:
+            return [self._urgent.popleft()]
+        if self._batch_at is None or at < self._batch_at:
             return None
         batch = [*self.now, *self.held]
         self.now = []
         self.held = []
-        self.wake_at = None
+        self._batch_at = None
         return batch
 
 

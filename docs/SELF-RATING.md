@@ -157,3 +157,32 @@ Running the README commands in a fresh workspace produced `PONG`. The CLI record
 `python -m unittest discover -s tests -v` discovered 48 tests. All 47 default tests passed, and the opt-in Ollama test skipped. A loopback fixture checked both CLI modes by inspecting the HTTP requests. The default request included native tool definitions and the `--text-tools` request omitted them. The mock orchestrator example finished with `stop: done`.
 
 With `LST_KIT_LIVE_OLLAMA=1`, the standalone smoke test passed against Ollama 0.40.21 on localhost in 2.8 seconds. The default `llama3.2` model returned `PONG` and supplied both token counts. Live coverage in this round was limited to a single worker using the text protocol. [Reproduce the smoke test](../README.md#tests)
+
+## Round 5 before
+
+Scored on 2026-12-11 at `f084e81` before editing the implementation. Scores are out of 10.
+
+| Area | Before | Evidence |
+| --- | ---: | --- |
+| Any model, including local | 8 | Round 4 verified Ollama live. OpenAI uses Chat Completions even for models that require Responses for tool calls. |
+| Token cutting | 7 | The budget, cache meter, and extractive trimming are in place. The default cheap route still selects the main model. |
+| Agent-to-agent control | 8 | The exchange and failure caps are tested. The inbox batches NOW messages and has no urgent flag. |
+| Game-dev usefulness | 6 | Six skills cover Roblox and game-dev workflows. Project scaffolding is still manual. |
+| First-run experience | 8 | `init` probes the local endpoint and `check` reports whether a key is set. Rejected keys surface raw HTTP bodies and there is no live setup check for keys or models. |
+| Code quality | 8 | The harness is standard-library-only. The provider module handles several wire formats and uses string matching for HTTP fallbacks. |
+| Tests and proof | 7 | The clean Windows Python 3.12 test run discovered 48 tests: 45 passed, two failed, and the opt-in Ollama smoke test skipped. The failures assumed a refused localhost connection instead of a timeout and a `python3` executable. |
+
+## Round 5 after
+
+Scored on 2026-12-11 after the full Windows Python 3.12 suite discovered 60 tests. All 59 default tests passed, and the opt-in Ollama smoke test skipped because there was no local Ollama service. The mock orchestrator example finished with `stop: done`.
+
+| Area | Before | After | Evidence |
+| --- | ---: | ---: | --- |
+| Any model, including local | 8 | 9 | An unregistered OpenAI model completed a two-tool Responses round trip against a loopback server. The fixture verified streamed output, cached tokens, reasoning replay, and both tool result IDs. The bundled model continued to use Chat Completions. [Provider tests](../tests/test_provider.py) |
+| Token cutting | 7 | 7 | Context trimming keeps native calls and their results together. The mock example still reduced the sample log from 9,604 to 1,286 characters. |
+| Agent-to-agent control | 8 | 9 | Two urgent notices each woke the agent at arrival while the ordinary batch kept its original deadline. A worker's urgent result reached the planner in its own wake. [Inbox tests](../tests/test_round3.py) · [Orchestrator tests](../tests/test_orchestrator.py) |
+| Game-dev usefulness | 6 | 6 | The six skills cover the same workflows. Scaffolding remains manual. |
+| First-run experience | 8 | 9 | Auth failures name the provider and key variable. `doctor` reports keys, models, and Ollama reachability individually with fixes. The live OpenAI endpoint rejected this environment's key and the model check reported that it could not verify access. [Doctor guide](../README.md#check-a-live-setup) |
+| Code quality | 8 | 8 | HTTP fallback decisions use status codes. Responses and diagnostics have separate modules and use the standard library. The provider adapter is still the largest module. |
+| Tests and proof | 7 | 8 | The two Windows-sensitive fixtures are portable. The suite includes loopback HTTP coverage for Responses and `doctor`, plus fixture coverage for Anthropic, Gemini, and OpenRouter metadata. Responses generation was verified on loopback. [Doctor tests](../tests/test_doctor.py) |
+| **Total** | **52/70** | **56/70** | |

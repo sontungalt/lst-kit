@@ -10,6 +10,15 @@ max_steps = 8
 context_token_budget = 6000
 request_timeout = 120
 
+[verification]
+inputs = ["src", "tests", "examples", "lst-kit.toml", "pyproject.toml", "README.md"]
+python_paths = ["src"]
+
+[[verification.checks]]
+name = "unit"
+argv = ["{python}", "-m", "unittest", "discover", "-s", "tests"]
+timeout = 120
+
 [skills]
 paths = ["skills"]
 
@@ -17,6 +26,10 @@ paths = ["skills"]
 kind = "openai"
 base_url = "http://127.0.0.1:11434/v1"
 model = "llama3.2"
+
+[providers.codex]
+kind = "codex"
+model = "default"
 
 [providers.lmstudio]
 kind = "openai"

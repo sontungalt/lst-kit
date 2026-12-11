@@ -1,8 +1,10 @@
-"""Block send, buy, delete, and publish until a human types yes."""
+"""Apply the selected approval policy to recognized side effects."""
 
 import json
 import re
 from collections.abc import Callable
+
+from lst_kit.credentials import CredentialFilter
 
 # First match wins. These are the commands v0.1 treats as side effects.
 _SHELL_RISKS: tuple[tuple[re.Pattern[str], str], ...] = (
@@ -68,15 +70,20 @@ def classify_risk(tool: str, args: dict) -> str | None:
 
 
 class ApprovalGate:
-    def __init__(self, decider: Callable[[str, str], bool] | None = None):
+    def __init__(
+        self, decider: Callable[[str, str], bool] | None = None, *,
+        always_allow: bool = False, credentials: CredentialFilter | None = None,
+    ):
         self.decider = decider if decider is not None else prompt_yes
+        self.always_allow = always_allow
+        self.credentials = credentials or CredentialFilter()
         self.decisions: list[tuple[str, str, bool]] = []
 
     def allow(self, tool: str, args: dict) -> bool:
         risk = classify_risk(tool, args)
         if risk is None:
             return True
-        detail = json.dumps(args, sort_keys=True, default=str)[:500]
-        allowed = self.decider(risk, detail) is True
+        detail = json.dumps(self.credentials.data(args), sort_keys=True, default=str)[:500]
+        allowed = self.always_allow or self.decider(risk, detail) is True
         self.decisions.append((risk, detail, allowed))
         return allowed

@@ -3,13 +3,39 @@ import unittest
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 from lst_kit.cli import main
+from lst_kit.provider import MockProvider
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class CliTests(unittest.TestCase):
+    def test_help_and_audio_playbook(self):
+        cases = (
+            (["help"], "audio"),
+            (["help", "audio"], "game-audio task"),
+            (["audio"], "# Game audio"),
+        )
+        for args, expected in cases:
+            with self.subTest(args=args), redirect_stdout(StringIO()) as out:
+                self.assertEqual(main(args), 0)
+                self.assertIn(expected, out.getvalue())
+
+    def test_audio_task_loads_only_the_requested_playbook(self):
+        provider = MockProvider(["FINAL\nmock audio", "FINAL\nmock normal"])
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()), patch(
+            "lst_kit.cli.MockProvider", return_value=provider,
+        ):
+            for command in ("audio", "run"):
+                self.assertEqual(main([command, "Plan a pickup cue", "--mock", "--workspace", tmp]), 0)
+        audio, normal = provider.calls
+        self.assertIn("Active skill: game-audio", audio["messages"][0].content)
+        self.assertIn("tails that pile up", audio["messages"][0].content)
+        self.assertNotIn("tails that pile up", normal["messages"][0].content)
+        self.assertIn("Plan a pickup cue", audio["messages"][1].content)
+
     def test_mock_run_and_skill_list(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = StringIO()

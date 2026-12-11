@@ -3,6 +3,7 @@
 import json
 import socket
 import struct
+import sys
 import tempfile
 import threading
 import unittest
@@ -379,6 +380,25 @@ class Round3Tests(unittest.TestCase):
         self.assertEqual(result.text, "")
         self.assertFalse(result.transcript)
 
+    def test_urgent_notices_each_wake_immediately_with_a_batch_pending(self):
+        box = Attention()
+        box.add("result", "ordinary result", at=0)
+        box.add("progress", "held progress", at=1)
+        box.add("progress", "urgent progress", at=2, urgent=True)
+        box.add("approval", "urgent approval", at=2, urgent=True)
+        box.add("result", "[quiet]\nignored", at=2, urgent=True)
+
+        self.assertEqual(box.wake_at, 2)
+        self.assertIsNone(box.due(1))
+        for expected in ("urgent progress", "urgent approval"):
+            [notice] = box.due(2)
+            self.assertTrue(notice.urgent)
+            self.assertEqual(notice.body, expected)
+        self.assertEqual(box.wake_at, 5)
+        self.assertIsNone(box.due(4))
+        self.assertEqual([notice.body for notice in box.due(5)], ["ordinary result", "held progress"])
+        self.assertIsNone(box.wake_at)
+
     def test_terminal_is_an_argv_list(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -399,7 +419,7 @@ class Round3Tests(unittest.TestCase):
             from lst_kit.agent import Toolbox
 
             tools = Toolbox(root, SkillIndex(()), gate, UsageLog(None), "w")
-            text, raised = tools.execute("run_terminal", {"argv": ["python3", "-c", "print('no-shell')"]})
+            text, raised = tools.execute("run_terminal", {"argv": [sys.executable, "-c", "print('no-shell')"]})
             self.assertFalse(raised)
             self.assertIn("no-shell", text)
             blocked, raised = tools.execute("run_terminal", {"argv": ["rm", "keep.txt"]})

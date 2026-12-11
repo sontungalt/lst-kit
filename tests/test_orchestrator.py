@@ -46,6 +46,18 @@ class PolicyTests(unittest.TestCase):
 
 
 class OrchestratorTests(unittest.TestCase):
+    def test_urgent_worker_result_gets_its_own_planner_wake(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            worker = make_worker("coder", ["FINAL\n[urgent]\nbuild is unsafe to ship"], Path(tmp))
+            orch = _orch(["HANDOFF coder\nSTEP build\nTASK\nCheck", "DONE\nHold the build"], {"coder": worker})
+            result = orch.run("ship")
+        self.assertTrue(result.ok)
+        self.assertEqual(len(orch.planner.calls), 2)
+        self.assertEqual(
+            orch.planner.calls[1]["messages"][-1].content,
+            "RESULT coder step build:\nbuild is unsafe to ship",
+        )
+
     def test_exchange_cap_escalates_before_the_third_message(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -105,7 +117,10 @@ class OrchestratorTests(unittest.TestCase):
             )
             scripter = make_worker(
                 "scripter",
-                ["FINAL\nfunction collectCoin(player)"],
+                [
+                    'TOOL write_file\nARGS {"path": "peer.txt", "content": "unexpected"}',
+                    "FINAL\nfunction collectCoin(player)",
+                ],
                 root,
             )
             orch = _orch(
@@ -116,10 +131,16 @@ class OrchestratorTests(unittest.TestCase):
                 {"designer": designer, "scripter": scripter},
             )
             result = orch.run("coin")
+            self.assertFalse((root / "peer.txt").exists())
         self.assertTrue(result.ok)
         self.assertEqual(orch.steps["pickup"].exchanges, 2)
-        self.assertEqual(len(scripter.provider.calls), 1)
+        self.assertEqual(len(scripter.provider.calls), 2)
+        self.assertIn("BLOCKED: write_file", scripter.provider.calls[-1]["messages"][-1].content)
         self.assertEqual(len(designer.provider.calls), 2)
+        resume = designer.provider.calls[-1]["messages"][-1].content
+        self.assertIn("Design it.", resume)
+        self.assertIn("Name one function.", resume)
+        self.assertIn("function collectCoin(player)", resume)
         self.assertIn("collectCoin", result.text)
 
     def test_two_failures_on_the_same_step_stop(self):
@@ -180,6 +201,10 @@ class OrchestratorTests(unittest.TestCase):
         self.assertEqual(done.text, "just finish")
         with self.assertRaises(ProtocolError):
             parse_planner("HANDOFF coder\nnope")
+        with self.assertRaises(ProtocolError):
+            parse_planner("BATCH\nHANDOFF coder a\nOne\nHANDOFF coder b\nTwo")
+        with self.assertRaises(ProtocolError):
+            parse_planner("BATCH\nHANDOFF coder a\nOne\nHANDOFF tester a\nTwo")
         kind = classify_worker("ASK scripter: hello\nmore")
         self.assertEqual(kind.worker, "scripter")
         self.assertEqual(kind.text, "hello\nmore")

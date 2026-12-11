@@ -103,9 +103,21 @@ def load_config(path: Path | None = None) -> Config:
         return default_config()
     if not file.is_file():
         raise HarnessError(f"config not found: {file}")
-    with file.open("rb") as handle:
-        data = tomllib.load(handle)
-    run = data.get("run") or {}
+    try:
+        data = tomllib.loads(file.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError):
+        raise HarnessError(f"Could not read {file}. Check access and save it as UTF-8.") from None
+    except tomllib.TOMLDecodeError as exc:
+        raise HarnessError(f"Invalid TOML in {file}. {exc}") from None
+    for key in ("run", "providers", "skills"):
+        if not isinstance(data.get(key, {}), dict):
+            raise HarnessError(f"Expected a [{key}] table in {file}.")
+    if any(not isinstance(spec, dict) for spec in data.get("providers", {}).values()):
+        raise HarnessError(f"Use a [providers.NAME] table for each provider in {file}.")
+    paths = data.get("skills", {}).get("paths", [])
+    if not isinstance(paths, list) or not all(isinstance(item, str) for item in paths):
+        raise HarnessError(f"skills.paths must be a list of paths in {file}.")
+    run = data.get("run", {})
     providers = {
         name: _provider_spec(name, spec or {})
         for name, spec in (data.get("providers") or {}).items()
@@ -122,6 +134,13 @@ def load_config(path: Path | None = None) -> Config:
         raise HarnessError(f"run.cheap_provider {cheap_name!r} is not defined")
     model = str(run.get("model") or providers[provider_name].model)
     cheap_model = str(run.get("cheap_model") or providers[cheap_name].model)
+    try:
+        context_budget = int(run.get("context_token_budget") or 6000)
+        max_steps = int(run.get("max_steps") or 8)
+        timeout = float(run.get("request_timeout") or 120)
+        budget_usd = None if run.get("budget_usd") is None else float(run["budget_usd"])
+    except (ValueError, TypeError, OverflowError):
+        raise HarnessError(f"Check the numeric step, timeout and budget settings under [run] in {file}.") from None
     return Config(
         provider=provider_name,
         model=model,
@@ -129,10 +148,10 @@ def load_config(path: Path | None = None) -> Config:
         cheap_model=cheap_model,
         providers=providers,
         skill_paths=_skill_paths(data, file.parent),
-        context_budget=int(run.get("context_token_budget") or 6000),
-        max_steps=int(run.get("max_steps") or 8),
-        timeout=float(run.get("request_timeout") or 120),
-        budget_usd=None if run.get("budget_usd") is None else float(run.get("budget_usd")),
+        context_budget=context_budget,
+        max_steps=max_steps,
+        timeout=timeout,
+        budget_usd=budget_usd,
         path=file,
         implicit_ollama=implicit_ollama,
         verification=load_verification(data.get("verification")),

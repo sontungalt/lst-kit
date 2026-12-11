@@ -8,15 +8,18 @@ lst-kit requires Python 3.11 or newer and has zero third-party runtime dependenc
 
 ## Try workspace memory
 
-Extract the ZIP, open a terminal in the folder containing `try_memory.py`, and run the following command with Python 3.11 or newer. On Windows you can use `py`. On macOS and Linux you can use `python3`.
+Extract the whole ZIP. Open a terminal in the folder containing `try_memory.py`, `src` and `tests`. The offline test needs only Python 3.11 or newer.
 
-```bash
-python try_memory.py
-```
+| Platform | Offline test | Optional live Codex test |
+| --- | --- | --- |
+| Windows | `py try_memory.py` | `py try_memory.py --codex` |
+| macOS or Linux | `python3 try_memory.py` | `python3 try_memory.py --codex` |
 
-Four offline checks exercise prompt recall, workspace isolation, private mode and credential filtering. The harness uses simulated model replies. No installation, account or API key is required.
+Expect **four PASS lines** offline. The harness uses simulated replies and disposable projects to check recall, private mode, credential filtering and recovery of older details. It ignores your normal project config and clears the test environment of personal keys.
 
-For a live test, run `python try_memory.py --codex` with the Codex CLI installed and signed in through ChatGPT. This uses your Codex allowance. The test sends three short requests with a random label. The second session should recall the label. The private session should reply `UNKNOWN`. Both tests use temporary workspaces that are removed on completion.
+The live test requires a signed-in Codex CLI and uses your allowance for three requests. A fresh session should recall a random label. A private session should answer `UNKNOWN`. Both tests remove their temporary projects when they finish.
+
+If Python cannot find `try_memory.py`, open the inner extracted folder. If the launcher reports an older Python version, use a Python 3.11+ interpreter such as `py -3.12 try_memory.py` on Windows with Python 3.12 installed.
 
 ## Quickstart
 
@@ -50,6 +53,8 @@ Use **`--private`** with any of those commands to skip reading and updating memo
 The file is local, editable plaintext. A future run can send selected excerpts to any provider you choose, including a worker's provider. The harness filters configured credential values and common secret formats before saving and again on recall. Keep sensitive material out of prompts. Check Git ignore rules before sharing a project. To forget an entry, remove its heading and text. To start fresh, remove the file. The next regular prompt recreates it.
 
 ## Repository workflows
+
+For local reviews, audits and debt searches, run inside a Git checkout or pass `--workspace PATH` to select one. The release ZIP has no Git history. The memory test works without Git.
 
 | Command | What it does |
 | --- | --- |
@@ -208,7 +213,7 @@ lst-kit doctor --config path/to/lst-kit.toml
 
 `doctor` makes live metadata calls to validate each configured key and look up models, including the main and cheap model overrides. It also checks Ollama's `/api/version` when Ollama is configured. The command sends no prompts and uses no generation tokens. Each item prints `PASS` or `FAIL`, and each failure includes a fix. The exit code is `1` if any check fails. A key pass confirms access to the metadata endpoint. Generation, billing, and tool support can have separate requirements.
 
-The repository's example config declares several optional providers, so `doctor` checks those entries too. Use a config with only the providers you use for a focused check. `lst-kit check` remains the offline configuration summary.
+The example config declares several optional providers. A full `doctor` run reports failures for missing keys and unavailable servers. Use `lst-kit doctor --provider codex` to check only Codex or `lst-kit doctor --provider ollama` to check only Ollama. `lst-kit check` gives an offline configuration summary.
 
 ## Game audio
 

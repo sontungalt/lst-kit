@@ -84,6 +84,8 @@ def probe_base(base_url: str, timeout: float = 2.0) -> str:
         return f"{_public_url(url)} returned {exc.code}"
     except urllib.error.URLError as exc:
         return str(explain_url_error(base_url, exc))
+    except OSError as exc:
+        return str(explain_url_error(base_url, urllib.error.URLError(exc)))
     return f"reachable ({_public_url(url)})"
 
 

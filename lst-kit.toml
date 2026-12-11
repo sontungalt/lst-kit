@@ -11,7 +11,7 @@ context_token_budget = 6000
 request_timeout = 120
 
 [verification]
-inputs = ["src", "tests", "examples", "lst-kit.toml", "pyproject.toml", "README.md"]
+inputs = ["src", "tests", "examples", "try_memory.py", "lst-kit.toml", "pyproject.toml", "README.md"]
 python_paths = ["src"]
 
 [[verification.checks]]

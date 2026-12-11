@@ -9,14 +9,16 @@ import os
 import secrets
 import subprocess
 import tempfile
+from contextlib import chdir
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
 
-def offline():
+def offline(workspace):
     import unittest
+    from unittest.mock import patch
     from tests.test_memory import MemoryTests
 
     checks = [
@@ -30,13 +32,17 @@ def offline():
          "test_relevant_older_prompt_survives_noise_and_large_tasks_stay_intact"),
     ]
     print("Offline check using the real harness with simulated model replies.")
-    for label, method in checks:
-        result = unittest.TestResult()
-        MemoryTests(method).run(result)
-        if result.errors or result.failures:
-            print((result.errors + result.failures)[0][1])
-            raise SystemExit("FAIL   " + label)
-        print("PASS   " + label)
+    # Run the bundled fixtures independently of the caller's config, keys and skill folders.
+    env = {k: v for k, v in os.environ.items() if k.upper() in {"SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR"}}
+    env.update(HOME=str(workspace), USERPROFILE=str(workspace))
+    with chdir(workspace), patch.dict(os.environ, env, clear=True):
+        for label, method in checks:
+            result = unittest.TestResult()
+            MemoryTests(method).run(result)
+            if result.errors or result.failures:
+                print((result.errors + result.failures)[0][1])
+                raise SystemExit("FAIL   " + label)
+            print("PASS   " + label)
 
 
 def live(workspace):
@@ -59,7 +65,8 @@ def live(workspace):
         print("Private request" if private else "Regular request", "-", prompt, flush=True)
         proc = subprocess.run([*args, prompt], cwd=workspace, env=env, capture_output=True, encoding="utf-8")
         if proc.returncode:
-            raise SystemExit(proc.stdout or proc.stderr or "Could not run the Codex provider.")
+            reason = proc.stdout.partition("\nstop: ")[0].strip() or proc.stderr.strip() or "Could not run Codex."
+            raise SystemExit(f"{reason}\nFor the offline check, run try_memory.py without --codex.")
         answer = proc.stdout.partition("\nstop: ")[0].strip()
         print("Model reply -", answer)
         if answer.strip(".").casefold() != expected.casefold():
@@ -68,12 +75,15 @@ def live(workspace):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--codex", action="store_true", help="use your signed-in Codex CLI for three live requests")
     options = parser.parse_args()
-    if options.codex:
-        with tempfile.TemporaryDirectory(prefix="lst-kit-try-") as folder:
+    if not (ROOT / "src/lst_kit/cli.py").is_file() or not (ROOT / "tests/test_memory.py").is_file():
+        raise SystemExit("Extract the whole preview ZIP and keep try_memory.py beside the src and tests folders.")
+    with tempfile.TemporaryDirectory(prefix="lst-kit-try-") as folder:
+        if options.codex:
             live(Path(folder))
-    else:
-        offline()
+        else:
+            offline(Path(folder))
     print("Done. The temporary project has been removed.")

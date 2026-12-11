@@ -31,18 +31,40 @@ def _path(workspace: Path) -> Path:
     return path
 
 
+def _ignore_memory(folder: Path) -> None:
+    ignore = folder / ".gitignore"
+    try:
+        with ignore.open("xb") as handle:
+            handle.write(b"/.gitignore\n/worktree.md\n")
+        return
+    except FileExistsError:
+        pass
+    if ignore.resolve() != ignore or not ignore.is_file() or ignore.stat().st_nlink > 1:
+        raise HarnessError("Use a regular, unlinked .lst-kit/.gitignore file or run with --private.")
+    rules = ignore.read_bytes()
+    # Keep custom rules, including a last line without a newline. A later negation can undo an ignore.
+    for rule in reversed(rules.splitlines()):
+        if rule in (b"/worktree.md", b"worktree.md", b"*", b"/*"):
+            return
+        if rule.startswith(b"!"):
+            break
+    with ignore.open("ab") as handle:
+        if rules and not rules.endswith(b"\n"):
+            handle.write(b"\n")
+        handle.write(b"/worktree.md\n")
+
+
 def init_memory(workspace: Path) -> Path:
     """Create the editable Markdown file without replacing existing notes."""
     try:
         path = _path(workspace)
         path.parent.mkdir(parents=True, exist_ok=True)
-        # Keep new projects' prompt logs out of Git without editing their root ignore rules.
-        for file, content in ((path.parent / ".gitignore", "/.gitignore\n/worktree.md\n"), (path, _HEADER)):
-            try:
-                with file.open("x", encoding="utf-8", newline="\n") as handle:
-                    handle.write(content)
-            except FileExistsError:
-                pass
+        _ignore_memory(path.parent)
+        try:
+            with path.open("x", encoding="utf-8", newline="\n") as handle:
+                handle.write(_HEADER)
+        except FileExistsError:
+            pass
         return path
     except OSError as exc:
         raise HarnessError(f"could not initialize {WORKTREE}: {exc}") from None

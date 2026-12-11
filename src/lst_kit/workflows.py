@@ -22,6 +22,7 @@ _EXCLUDE_MEMORY = ":(exclude,icase,glob)**/.lst-kit/worktree.md"
 
 def review_task(workspace: Path, command: str, target: str, mode: str, base: str | None, focus: str) -> str | None:
     if command == "audit":
+        _require_worktree(workspace)
         evidence = _git(workspace, "ls-files", "--cached", "--others", "--exclude-standard", "--", _EXCLUDE_MEMORY)
         scope = "Audit the repository. Map its entry points and trace important data and control flows."
     elif re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/pull/[0-9]+/?", target):
@@ -31,6 +32,7 @@ def review_task(workspace: Path, command: str, target: str, mode: str, base: str
         evidence = _capture(workspace, gh, "pr", "diff", target)
         scope = "Review the supplied PR diff. Use local files only if they match the PR context."
     else:
+        _require_worktree(workspace)
         if target == "staged":
             comparison = ["--cached"]
         elif target == "branch":
@@ -66,7 +68,15 @@ def review_task(workspace: Path, command: str, target: str, mode: str, base: str
 def debt(workspace: Path, marker: str) -> str:
     if not marker.strip() or "\n" in marker or "\r" in marker:
         raise HarnessError("debt marker must be a single nonempty line")
+    _require_worktree(workspace)
     return _git(workspace, "grep", "--untracked", "-nI", "-F", "-e", marker, "--", _EXCLUDE_MEMORY, allowed=(0, 1)).strip()
+
+
+def _require_worktree(workspace: Path) -> None:
+    # A missing HEAD can mean a new repo or an extracted ZIP. Only the former supports --cached.
+    if not workspace.is_dir() or _git(workspace, "rev-parse", "--is-inside-work-tree", allowed=(0, 128)).strip() != "true":
+        raise HarnessError("Run this command in a Git checkout or pass --workspace PATH to a Git project. "
+                           "The downloaded ZIP has no Git history.")
 
 
 def _git(workspace: Path, *args: str, allowed: tuple[int, ...] = (0,)) -> str:

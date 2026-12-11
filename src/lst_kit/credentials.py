@@ -16,6 +16,11 @@ _ASSIGNMENT = re.compile(
     rf"""(?i)(?<![\w-])({_FIELD}["']?[ \t]*[:=][ \t]*)("(?:\\.|[^"\\\r\n])+"|'[^'\r\n]+')"""
 )
 _PROMPT_ASSIGNMENT = re.compile(rf"""(?i)(?<![\w-])({_FIELD}[ \t]*[:=][ \t]*)[^\s,'";\[\]]+""")
+_PROMPT_DISCLOSURE = re.compile(
+    r"(?i)(\b(?:password|passphrase|api[ _-]?key|access[ _-]?token|auth[ _-]?token|client[ _-]?secret)"
+    r"(?:[ \t]+is[ \t]+|[ \t]*[:=][ \t]*))"
+    r"""("(?:\\.|[^"\\\r\n])+"|'[^'\r\n]+'|[^\s,'";\[\]]+)"""
+)
 _ENV_ASSIGNMENT = re.compile(r"""(?m)(^[ \t]*(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=[ \t]*)([^\s#'"\[\]]+)""")
 _API_HEADER = re.compile(r"""(?i)(\b(?:api-key|x-api-key|x-goog-api-key)[ \t]*:[ \t]+)[^\s,'";\[\]]+""")
 _TOKEN = re.compile(
@@ -23,7 +28,8 @@ _TOKEN = re.compile(
     r"(?:gh[pousr]_|github_pat_)[\w-]{16,}|xox[baprs]-[\w-]{12,}|(?:AKIA|ASIA)[A-Z0-9]{16})"
 )
 _BEARER = re.compile(r"(?i)(\bBearer[ \t]+)[A-Za-z0-9._~+/=-]{8,}")
-_URL_LOGIN = re.compile(r"(?i)(https?://)[^\s/@:]+:[^\s/@]+@")
+_AUTH_HEADER = re.compile(r"(?i)(\bAuthorization[ \t]*:[ \t]*(?:Basic|Bearer)[ \t]+)[A-Za-z0-9._~+/=-]+")
+_URL_LOGIN = re.compile(r"(?i)(\b[a-z][a-z0-9+.-]*://)[^\s/@:]*:[^\s/@]+@")
 _PRIVATE_KEY = re.compile(r"-----BEGIN [^\r\n-]*PRIVATE KEY-----.*?-----END [^\r\n-]*PRIVATE KEY-----", re.S)
 _RUNTIME_ENV = {
     "APPDATA", "COMSPEC", "HOME", "HOMEDRIVE", "HOMEPATH", "LANG", "LC_ALL", "LC_CTYPE",
@@ -55,6 +61,7 @@ class CredentialFilter:
             safe = safe.replace(value, _HIDDEN)
         safe = _PRIVATE_KEY.sub(_HIDDEN, safe)
         safe = _URL_LOGIN.sub(r"\1[redacted]@", safe)
+        safe = _AUTH_HEADER.sub(r"\1[redacted]", safe)
         safe = _BEARER.sub(r"\1[redacted]", safe)
         safe = _API_HEADER.sub(r"\1[redacted]", safe)
         safe = _TOKEN.sub(_HIDDEN, safe)
@@ -64,7 +71,8 @@ class CredentialFilter:
 
     def prompt(self, text: str) -> str:
         """Also hide inline, unquoted assignments in user input, without rewriting ordinary tool code."""
-        return _PROMPT_ASSIGNMENT.sub(r"\1[redacted]", self.text(strip_ansi(text)))
+        safe = _PROMPT_ASSIGNMENT.sub(r"\1[redacted]", self.text(strip_ansi(text)))
+        return _PROMPT_DISCLOSURE.sub(r"\1[redacted]", safe)
 
     def data(self, value):
         if isinstance(value, str):

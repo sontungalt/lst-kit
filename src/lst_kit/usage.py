@@ -95,11 +95,12 @@ class UsageLog:
         return "\n".join(lines)
 
     def _add(self, event: dict) -> None:
-        row = self.credentials.data({
+        # Field names and event kinds are fixed by this module, never supplied by a model.
+        row = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            "run_id": self.run_id,
-            **event,
-        })
+            "run_id": self.credentials.text(self.run_id),
+            **{key: value if key == "kind" else self.credentials.data(value) for key, value in event.items()},
+        }
         with self._lock:
             self.events.append(row)
             if self.path is not None:

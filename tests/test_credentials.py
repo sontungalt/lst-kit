@@ -19,6 +19,18 @@ from lst_kit.verification import Check, VerificationSpec, Verifier
 
 
 class CredentialTests(unittest.TestCase):
+    def test_credential_matching_a_usage_field_keeps_the_log_readable(self):
+        credentials = CredentialFilter(values=("cached", "completion", "private-fixture"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "usage.jsonl"
+            usage = UsageLog(path, credentials=credentials)
+            usage.record_completion("agent", Completion("ok", Usage(12, 2, 4), "private-fixture", "mock"), "primary")
+            self.assertIn("in 12 out 2 cached 4", usage.render())
+            row = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(row["kind"], "completion")
+            self.assertEqual(row["cached_tokens"], 4)
+            self.assertEqual(row["model"], "[redacted]")
+
     def test_worker_tools_block_credential_reads_and_filter_subprocesses(self):
         key = "synthetic-private-credential"
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {"CUSTOM_CREDENTIAL": key}):

@@ -25,6 +25,16 @@ class WorkflowTests(unittest.TestCase):
             code = main([*args, "--workspace", str(self.repo)])
         return code, out.getvalue()
 
+    def test_download_without_git_history_explains_the_required_workspace(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for command in (["review", "--mock"], ["audit", "--mock"], ["debt"]):
+                with self.subTest(command=command), redirect_stdout(StringIO()) as out:
+                    code = main([*command, "--workspace", folder])
+                    self.assertEqual(code, 1)
+                    self.assertIn("--workspace", out.getvalue())
+                    self.assertIn("Git", out.getvalue())
+                    self.assertLess(len(out.getvalue()), 300)
+
     def test_review_uses_git_diff_and_ultra_blocks_writes(self):
         self.file.write_text("staged value\n", encoding="utf-8")
         _git(self.repo, "add", "app.txt")

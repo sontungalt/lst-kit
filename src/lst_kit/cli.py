@@ -7,6 +7,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
+from lst_kit import __version__
 from lst_kit.agent import Worker
 from lst_kit.approval import ApprovalGate
 from lst_kit.config import INIT_TOML, build_provider, load_config, select_provider
@@ -23,11 +24,15 @@ from lst_kit.workflows import MODES, debt, review_task
 
 
 def main(argv: list[str] | None = None) -> int:
+    if argv is None and sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
+        # Redirected Windows output may use a legacy encoding that cannot represent a path or reply.
+        sys.stdout.reconfigure(errors="backslashreplace")
     parser = argparse.ArgumentParser(
         prog="lst-kit",
         description="lst-kit: an open-source AI harness for any model, including local LLMs.",
         epilog="Use 'lst-kit ultra review' or 'lst-kit audit --mode ultra' for a deeper pass.",
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     init = sub.add_parser("init", help="set up config, skills and workspace memory if missing")
@@ -98,6 +103,9 @@ def main(argv: list[str] | None = None) -> int:
         argv = [argv[1], "--mode", argv[0], *argv[2:]]
     args = parser.parse_args(argv)
     try:
+        directory = getattr(args, "workspace", None) or getattr(args, "dir", None)
+        if directory and Path(directory).exists() and not Path(directory).is_dir():
+            raise HarnessError("Choose a project directory for --workspace or --dir.")
         if args.cmd == "init":
             return _init(args)
         if args.cmd == "help":
@@ -119,6 +127,9 @@ def main(argv: list[str] | None = None) -> int:
         return _check(args)
     except HarnessError as exc:
         print(CredentialFilter().text(f"error: {exc}"))
+        return 1
+    except OSError as exc:
+        print(CredentialFilter().text(f"error: {exc}. Check the path and file permissions."))
         return 1
 
 
@@ -145,7 +156,7 @@ def _init(args) -> int:
     config = load_config(config_path)
     ollama = config.providers.get("ollama")
     if ollama is not None and ollama.base_url:
-        print(probe_base(ollama.base_url))
+        print("Ollama (optional for offline tests):", probe_base(ollama.base_url))
     print("next:")
     print("  lst-kit check")
     print("  lst-kit skills")
@@ -235,9 +246,27 @@ def _usage(args) -> int:
     if not path.is_file():
         print("no usage")
         return 0
-    events = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+    events = []
+    try:
+        with path.open(encoding="utf-8-sig") as handle:
+            for number, line in enumerate(handle, 1):
+                if not line.strip():
+                    continue
+                try:
+                    event = json.loads(line)
+                except json.JSONDecodeError:
+                    raise HarnessError(f"Invalid usage record in {path} at line {number}. Check the JSON.") from None
+                if not isinstance(event, dict):
+                    raise HarnessError(f"Expected a usage record in {path} at line {number}.")
+                events.append(event)
+    except UnicodeError:
+        raise HarnessError(f"Cannot read {path} as UTF-8. Use --path to select a usage log.") from None
     prices = load_prices(Path(args.prices) if args.prices else None)
-    print(CredentialFilter().text(meter_from_events(events, prices).render()))
+    try:
+        meter = meter_from_events(events, prices)
+    except (TypeError, ValueError, OverflowError):
+        raise HarnessError(f"Invalid token totals in {path}. Check the usage log.") from None
+    print(CredentialFilter().text(meter.render()))
     return 0
 
 

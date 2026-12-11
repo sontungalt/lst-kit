@@ -12,6 +12,35 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CliTests(unittest.TestCase):
+    def test_wrong_workspace_or_damaged_usage_log_reports_a_fix(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            file = Path(tmp) / "usage.jsonl"
+            file.write_text('{"kind":"completion"}\n{"private-data"', encoding="utf-8")
+            for argv, hint in (
+                (["init", "--dir", str(file)], "directory"),
+                (["run", "hi", "--mock", "--private", "--workspace", str(file)], "directory"),
+                (["workflow", "hi", "--mock", "--workspace", str(file)], "directory"),
+                (["usage", "--path", str(file)], "line 2"),
+            ):
+                with self.subTest(argv=argv), redirect_stdout(StringIO()) as out:
+                    self.assertEqual(main(argv), 1)
+                    self.assertIn(hint, out.getvalue())
+                    self.assertNotIn("private-data", out.getvalue())
+
+    def test_utf8_config_with_bom_works_and_invalid_settings_give_guidance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "lst-kit.toml"
+            path.write_text('[run]\nprovider = "codex"\n', encoding="utf-8-sig")
+            with redirect_stdout(StringIO()) as out:
+                self.assertEqual(main(["check", "--config", str(path)]), 0, out.getvalue())
+                self.assertIn("provider codex", out.getvalue())
+            for invalid in ("[run", "providers = 7", '[run]\nmax_steps = "bad-value"'):
+                with self.subTest(invalid=invalid), redirect_stdout(StringIO()) as out:
+                    path.write_text(invalid, encoding="utf-8")
+                    self.assertEqual(main(["check", "--config", str(path)]), 1)
+                    self.assertIn("lst-kit.toml", out.getvalue())
+                    self.assertNotIn("bad-value", out.getvalue())
+
     def test_help_and_audio_playbook(self):
         cases = (
             (["help"], "audio"),

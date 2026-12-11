@@ -136,6 +136,25 @@ class MemoryTests(unittest.TestCase):
         self.assertIn("x" * 1700, self.file.read_text(encoding="utf-8"))
         self.assertNotIn("Juniper", self.ask("Continue", "--private")[1].content)
 
+    def test_common_pasted_credentials_are_filtered_on_save_and_recall(self):
+        samples = [
+            'My password is "fixture phrase"',
+            "The API key is fixture-key",
+            "Authorization: Basic Zml4dHVyZS10ZXN0",
+            "Authorization: Bearer abc",
+            "postgresql://demo:fixture-value@localhost/app",
+        ]
+        secrets = ["fixture phrase", "fixture-key", "Zml4dHVyZS10ZXN0", "abc", "fixture-value"]
+        task = "\n".join([*samples, "Keep the token budget small."])
+        first = self.ask(task)[1].content
+        saved = self.file.read_text(encoding="utf-8")
+        self.file.write_text(task, encoding="utf-8")
+        recalled = self.ask("Continue.")[1].content
+        for text in (first, saved, recalled):
+            self.assertIn("Keep the token budget small.", text)
+            for secret in secrets:
+                self.assertNotIn(secret, text)
+
     def test_memory_is_outside_normal_file_tools_and_cannot_be_overwritten(self):
         self.ask("Keep important notes")
         before = self.file.read_bytes()
@@ -169,6 +188,16 @@ class MemoryTests(unittest.TestCase):
         self.assertIn("Check label spacing", saved)
         self.assertNotIn("app.txt", saved)
         self.assertNotIn("Audit the repository", saved)
+
+    def test_existing_local_gitignore_keeps_its_rules_and_hides_prompt_history(self):
+        _git(self.root, "init", "-q")
+        self.file.parent.mkdir()
+        ignore = self.file.with_name(".gitignore")
+        ignore.write_bytes(b"/usage.jsonl")
+        self.ask("Example preference.")
+        self.ask("Another prompt.")
+        self.assertEqual(ignore.read_bytes(), b"/usage.jsonl\n/worktree.md\n")
+        self.assertIn(".lst-kit/worktree.md", _git(self.root, "check-ignore", ".lst-kit/worktree.md"))
 
     def test_environment_config_applies_to_memory_and_uses_budget_before_history(self):
         config = self.root / "custom.toml"

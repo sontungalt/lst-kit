@@ -10,7 +10,7 @@ python -m unittest discover -s tests -v
 python examples/orchestrator_ollama.py --mock
 ```
 
-Use `MockProvider` in tests. Do not add a test that needs an API key or a running Ollama.
+Use `MockProvider` or a loopback HTTP fixture for provider tests in the default suite. Run the live smoke test separately with Ollama running and the selected model already pulled. [Live test command](README.md#tests)
 
 ## Skills
 
@@ -28,6 +28,6 @@ Anything else implements `complete` and returns a `Completion`. Add one branch i
 
 ## Out of scope for v0.1
 
-Keep the program a CLI and a library. Skip a web UI, a vector store, MCP, streaming, and HTTP retries.
+Keep the program a CLI and a library. A web UI, a vector store, and MCP are outside the scope of v0.1.
 
 Prefer the standard library over a new dependency. Keep context trimming extractive, so a summary cannot spend a model call. `send`, `buy`, and `publish` stay recorded approvals. `rm`, `git push`, `npm publish`, and `rojo upload` stay behind the gate.

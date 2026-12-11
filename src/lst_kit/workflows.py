@@ -17,19 +17,26 @@ _FOCUS = {
     "off": "Use your ordinary engineering judgment without an extra review intensity preset.",
 }
 _LIMIT = 12_000
-_EXCLUDE_MEMORY = ":(exclude,icase,glob)**/.lst-kit/worktree.md"
+# Git diff defaults to the entire repository when given only exclusions.
+_WORKSPACE_FILES = (".", ":(exclude,icase,glob)**/.lst-kit/**")
+_DIFF = ("diff", "--relative", "--no-ext-diff", "--no-textconv")
 
 
 def review_task(workspace: Path, command: str, target: str, mode: str, base: str | None, focus: str) -> str | None:
     if command == "audit":
         _require_worktree(workspace)
-        evidence = _git(workspace, "ls-files", "--cached", "--others", "--exclude-standard", "--", _EXCLUDE_MEMORY)
+        evidence = _git(workspace, "ls-files", "--cached", "--others", "--exclude-standard", "--", *_WORKSPACE_FILES)
         scope = "Audit the repository. Map its entry points and trace important data and control flows."
     elif re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/pull/[0-9]+/?", target):
         gh = shutil.which("gh")
         if not gh:
             raise HarnessError("GitHub CLI (gh) is required to review a GitHub PR URL")
-        evidence = _capture(workspace, gh, "pr", "diff", target)
+        # GitHub CLI does not accept Git pathspecs. Drop whole file sections before the evidence limit.
+        diff = _capture(workspace, gh, "pr", "diff", target)
+        evidence = "".join(
+            section for section in re.split(r"(?m)(?=^diff --git )", diff)
+            if "/.lst-kit/" not in section.partition("\n")[0].casefold()
+        )
         scope = "Review the supplied PR diff. Use local files only if they match the PR context."
     else:
         _require_worktree(workspace)
@@ -44,11 +51,11 @@ def review_task(workspace: Path, command: str, target: str, mode: str, base: str
             comparison = [head] if head else ["--cached"]
         else:
             raise HarnessError("review target must be uncommitted, staged, branch, or a GitHub PR URL")
-        evidence = _git(workspace, "diff", "--no-ext-diff", "--no-textconv", *comparison, "--", _EXCLUDE_MEMORY)
+        evidence = _git(workspace, *_DIFF, *comparison, "--", *_WORKSPACE_FILES)
         if target == "uncommitted":
             if not head:
-                evidence += "\n" + _git(workspace, "diff", "--no-ext-diff", "--no-textconv", "--", _EXCLUDE_MEMORY)
-            untracked = _git(workspace, "ls-files", "--others", "--exclude-standard", "--", _EXCLUDE_MEMORY)
+                evidence += "\n" + _git(workspace, *_DIFF, "--", *_WORKSPACE_FILES)
+            untracked = _git(workspace, "ls-files", "--others", "--exclude-standard", "--", *_WORKSPACE_FILES)
             if untracked.strip():
                 evidence += "\nUntracked files to consider\n" + untracked
         scope = f"Review {target} changes. Read affected code and callers before concluding."
@@ -69,7 +76,7 @@ def debt(workspace: Path, marker: str) -> str:
     if not marker.strip() or "\n" in marker or "\r" in marker:
         raise HarnessError("debt marker must be a single nonempty line")
     _require_worktree(workspace)
-    return _git(workspace, "grep", "--untracked", "-nI", "-F", "-e", marker, "--", _EXCLUDE_MEMORY, allowed=(0, 1)).strip()
+    return _git(workspace, "grep", "--untracked", "-nI", "-F", "-e", marker, "--", *_WORKSPACE_FILES, allowed=(0, 1)).strip()
 
 
 def _require_worktree(workspace: Path) -> None:

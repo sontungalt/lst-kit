@@ -28,7 +28,7 @@ def offline(workspace):
          "test_init_keeps_edits_and_private_runs_skip_both_directions"),
         ("Filter example credentials before saving and recalling",
          "test_filter_applies_before_storage_and_again_on_recall"),
-        ("Recover an earlier project detail after long unrelated requests",
+        ("Recover 'Juniper' from the middle of an older dashboard request",
          "test_relevant_older_prompt_survives_noise_and_large_tasks_stay_intact"),
     ]
     print("Offline check using the real harness with simulated model replies.")
@@ -81,6 +81,8 @@ if __name__ == "__main__":
     options = parser.parse_args()
     if not (ROOT / "src/lst_kit/cli.py").is_file() or not (ROOT / "tests/test_memory.py").is_file():
         raise SystemExit("Extract the whole preview ZIP and keep try_memory.py beside the src and tests folders.")
+    print("Regular runs save filtered prompts in .lst-kit/worktree.md and reuse relevant excerpts.")
+    print("Use --private with lst-kit to skip reading and saving project memory for one request.")
     with tempfile.TemporaryDirectory(prefix="lst-kit-try-") as folder:
         if options.codex:
             live(Path(folder))

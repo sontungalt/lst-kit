@@ -32,4 +32,6 @@ class PreviewTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.count("PASS   "), 4)
+            self.assertIn(".lst-kit/worktree.md", result.stdout)
+            self.assertIn("--private", result.stdout)
             self.assertFalse((root / ".lst-kit").exists())

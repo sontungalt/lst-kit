@@ -123,16 +123,21 @@ class MemoryTests(unittest.TestCase):
                 self.assertNotIn(secret, messages[1].content)
 
     def test_relevant_older_prompt_survives_noise_and_large_tasks_stay_intact(self):
-        self.ask("Use the name Juniper for the dashboard.")
+        long_prompt = (
+            "Introductory details. " * 55 + "Use the name Juniper for the dashboard. "
+            + "Unrelated notes. " * 80
+        )
+        self.ask(long_prompt)
         for i in range(7):
             self.ask(f"Unrelated {i} " + "x" * 1700)
         latest = "Suggest dashboard labels." + "!" * 1000
         messages = self.ask(latest)
         user = messages[1].content
-        self.assertIn("Juniper", user)
+        self.assertIn("Use the name Juniper for the dashboard.", user)
         self.assertIn("Unrelated 6", user)
         self.assertIn(latest, user)
         self.assertLessEqual(len(user) - len(latest), 3050)
+        self.assertIn(long_prompt, self.file.read_text(encoding="utf-8"))
         self.assertIn("x" * 1700, self.file.read_text(encoding="utf-8"))
         self.assertNotIn("Juniper", self.ask("Continue", "--private")[1].content)
 
@@ -154,6 +159,30 @@ class MemoryTests(unittest.TestCase):
             self.assertIn("Keep the token budget small.", text)
             for secret in secrets:
                 self.assertNotIn(secret, text)
+
+    def test_matching_passage_fits_remaining_space_after_notes_and_recent_prompts(self):
+        self.file.parent.mkdir()
+        self.file.write_text("Use concise labels. " * 45, encoding="utf-8")
+        self.ask("General notes. " * 70 + "The orchard gate opens at dawn. " + "More notes. " * 85)
+        self.ask("First unrelated topic " * 50)
+        self.ask("Second unrelated topic " * 50)
+        question = "When does the orchard gate open?"
+        text = self.ask(question)[1].content
+        self.assertIn("Use concise labels.", text)
+        self.assertIn("Second unrelated topic", text)
+        self.assertIn("The orchard gate opens at dawn.", text)
+        self.assertTrue(text.endswith(question))
+        self.assertLessEqual(len(text) - len(question), 3050)
+
+    def test_small_context_keeps_the_relevant_excerpt_and_current_question(self):
+        config = self.root / "small.toml"
+        config.write_text("[run]\ncontext_token_budget = 800\n", encoding="utf-8")
+        self.ask("Background. " * 80 + "The orchard gate opens at dawn. " + "Appendix. " * 80)
+        question = "When does the orchard gate open?"
+        text = self.ask(question, "--config", str(config), "--lean")[1].content
+        self.assertIn("The orchard gate opens at dawn.", text)
+        self.assertTrue(text.endswith(question))
+        self.assertLessEqual(len(text) - len(question), 425)
 
     def test_memory_is_outside_normal_file_tools_and_cannot_be_overwritten(self):
         self.ask("Keep important notes")

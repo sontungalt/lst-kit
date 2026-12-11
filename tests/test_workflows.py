@@ -75,6 +75,57 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("No changes to review", out)
 
+    def test_private_review_skips_tracked_harness_logs_and_checkpoints(self):
+        state = self.repo / ".lst-kit"
+        (state / "runs").mkdir(parents=True)
+        (state / "runs" / "example.json").write_text('{"goal":"prior prompt"}', encoding="utf-8")
+        (state / "usage.jsonl").write_text('{"model":"private model"}\n', encoding="utf-8")
+        _git(self.repo, "add", "-f", ".lst-kit")
+        provider = MockProvider(["FINAL\nreviewed"])
+        with patch("lst_kit.cli.MockProvider", return_value=provider):
+            code, out = self.invoke("review", "staged", "--private", "--mock")
+        self.assertEqual(len(provider.calls), 0)
+        self.assertEqual(code, 0, out)
+        self.assertIn("No changes to review", out)
+
+    def test_pr_review_excludes_harness_files_before_truncation(self):
+        diff = (
+            'diff --git "a/our app/.LST-KIT/worktree.md" "b/our app/.LST-KIT/worktree.md"\n'
+            '@@ -0,0 +1 @@\n+prior prompt ' + 'x' * 13_000 + '\n'
+            'diff --git a/app.txt b/app.txt\n@@ -0,0 +1 @@\n+visible change\n'
+            'diff --git a/.lst-kit/runs/one.json b/.lst-kit/runs/one.json\n'
+            '@@ -0,0 +1 @@\n+previous goal\n'
+        )
+        provider = MockProvider(["FINAL\nreviewed"])
+        with (
+            patch("lst_kit.workflows.shutil.which", return_value="gh"),
+            patch("lst_kit.workflows._capture", return_value=diff),
+            patch("lst_kit.cli.MockProvider", return_value=provider),
+        ):
+            code, out = self.invoke("review", "https://github.com/example/project/pull/1", "--private", "--mock")
+        self.assertEqual(code, 0, out)
+        prompt = provider.calls[0]["messages"][1].content
+        self.assertNotIn("prior prompt", prompt)
+        self.assertNotIn("previous goal", prompt)
+        self.assertIn("visible change", prompt)
+
+    def test_subfolder_review_stays_inside_the_selected_project(self):
+        for folder in ("alpha", "beta"):
+            project = self.repo / folder
+            (project / ".lst-kit").mkdir(parents=True)
+            (project / ".lst-kit/worktree.md").write_text(f"{folder} history", encoding="utf-8")
+            (project / "app.txt").write_text(f"{folder} change", encoding="utf-8")
+        _git(self.repo, "add", "-f", "alpha", "beta")
+        provider = MockProvider(["FINAL\nreviewed"])
+        with patch("lst_kit.cli.MockProvider", return_value=provider), redirect_stdout(StringIO()) as out:
+            code = main(["review", "staged", "--workspace", str(self.repo / "alpha"), "--private", "--mock"])
+        self.assertEqual(code, 0, out.getvalue())
+        prompt = provider.calls[0]["messages"][1].content
+        self.assertIn("alpha change", prompt)
+        self.assertIn("+++ b/app.txt", prompt)
+        self.assertNotIn("alpha history", prompt)
+        self.assertNotIn("beta", prompt)
+
     def test_usage_aliases_show_logged_measurements(self):
         log = self.repo / "usage.jsonl"
         log.write_text('{"kind":"completion","model":"mock","input_tokens":5,"output_tokens":2}\n', encoding="utf-8")

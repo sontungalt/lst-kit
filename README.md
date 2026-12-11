@@ -38,6 +38,8 @@ The HTTP client can retry temporary connection errors before a response starts. 
 
 By default, the CLI saves each prompt to **`.lst-kit/worktree.md`** under the selected `--workspace`. Future runs use that file as context. This works across providers and leaves model weights unchanged.
 
+For example, tell the harness “Our dashboard is called Juniper.” In a fresh session, ask “What is the dashboard called?” The harness looks for matching words in past prompts and can include the sentence about Juniper with your question. With `--private`, it skips the file in both directions.
+
 ```bash
 lst-kit run "Use metres for distance labels in this project."
 lst-kit run "Write a label for the short route."
@@ -46,7 +48,7 @@ lst-kit run --private "Try a one-off variation."
 
 - **Notes** holds preferences you want to keep in view. Edit this section directly. Keep it short so it fits in the prompt.
 - **Prompt history** records your filtered `run` and `audio` tasks, `workflow` goals, and `--focus` text for reviews and audits that reach the model. Each request gets one entry, including mock runs. Generated diffs, tool results, assistant replies, worker assignments and verification resumes add no entries.
-- **Recall** starts with notes and the two most recent prompts. It skips repeats of the current request and ranks older prompts by shared words. A workflow shares the same selection with the king and workers. Memory uses spare space after trimming, up to 3,000 characters and one eighth of a positive context budget. The current request takes priority.
+- **Recall** starts with notes and the two most recent prompts. It skips repeats of the current request and ranks older prompts by shared words. For long messages it selects a matching passage that fits the remaining space. A workflow shares the same selection with the king and workers. Memory uses spare space after trimming, up to 3,000 characters and one eighth of a positive context budget. The current request takes priority.
 
 Use **`--private`** with any of those commands to skip reading and updating memory. Private verified workflows save a placeholder for the goal in the checkpoint. The selected provider still receives the current task. Usage totals, requested traces, verification output, shell history and normal tool access are separate from memory.
 
@@ -55,6 +57,8 @@ The file is local, editable plaintext. A future run can send selected excerpts t
 ## Repository workflows
 
 For local reviews, audits and debt searches, run inside a Git checkout or pass `--workspace PATH` to select one. The release ZIP has no Git history. The memory test works without Git.
+
+Local Git commands inspect the selected project folder and its subfolders. Pull request reviews use the supplied PR diff. Both exclude files under `.lst-kit/` from review evidence, including tracked history, usage logs and verification checkpoints. Use `--private` to also skip the usual memory excerpts.
 
 | Command | What it does |
 | --- | --- |

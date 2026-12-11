@@ -72,7 +72,7 @@ def run_team(args) -> int:
             codex_providers[name] = build_provider(spec, timeout=config.timeout)
         return codex_providers[name]
 
-    memory = workspace_memory(workspace, goal, credentials, private=args.private)
+    memory = workspace_memory(workspace, goal, credentials, private=args.private, budget=config.context_budget)
     workers = {}
     for name, (provider, model) in profiles.items():
         workers[name] = Worker(

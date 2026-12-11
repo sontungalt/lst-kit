@@ -230,7 +230,7 @@ def _run(args) -> int:
         read_only=read_only,
         lean=getattr(args, "lean", False),
         credentials=credentials,
-        memory=workspace_memory(workspace, prompt, credentials, private=args.private),
+        memory=workspace_memory(workspace, prompt, credentials, private=args.private, budget=config.context_budget),
     )
     result = worker.run(task, skill=skill)
     if not result.ok and result.kind == "error":
